@@ -191,7 +191,7 @@ The `code` commands answer exact questions at a pinned revision:
 
 | Command | Answers |
 |---|---|
-| `search PATTERN --rev R` | Where does this text occur? |
+| `search PATTERN --rev R` | Where does this text occur? (Perl-style regex: `w`, `d`, `b` work on every OS) |
 | `symbol NAME --rev R` | Where is this defined? (Python) |
 | `function QUALNAME --rev R` | Show this function. (Python) |
 | `show PATH --rev R` | Show these lines. |

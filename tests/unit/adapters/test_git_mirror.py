@@ -121,3 +121,48 @@ def test_fetch_picks_up_new_commits(repo: Repo) -> None:
         repo.mirror.commit(new)
     repo.mirror.fetch()
     assert repo.mirror.commit(new).subject == "v3"
+
+
+@pytest.fixture(params=["git", "python"])
+def engine(request: pytest.FixtureRequest, repo: Repo) -> GitMirror:
+    """Both search engines: git's PCRE grep, and the Python fallback used when git lacks PCRE."""
+    mirror = GitMirror.open(repo.mirror.path)
+    if request.param == "python":
+        mirror._pcre = False
+    return mirror
+
+
+@pytest.mark.at("AT-CI-01")
+def test_search_semantics_are_identical_on_both_engines(engine: GitMirror, repo: Repo) -> None:
+    def found(pattern: str, *paths: str, ignore_case: bool = False) -> set[tuple[str, int]]:
+        hits = engine.grep(repo.v1, pattern, paths, ignore_case=ignore_case)
+        return {(h.path, h.line) for h in hits}
+
+    assert found(r"def \w+\(") == {("app/orders.py", 4), ("app/orders.py", 11),
+                                   ("app/util.py", 1)}  # fmt: skip
+    assert found(r"return \d") == {("app/util.py", 2)}
+    assert found(r"\bnote\b", "app/orders.py") == {("app/orders.py", 4), ("app/orders.py", 5),
+                                                   ("app/orders.py", 7), ("app/orders.py", 11),
+                                                   ("app/orders.py", 12)}  # fmt: skip
+    assert found("SERVICE", ignore_case=True) == {("app/orders.py", 10)}
+    assert found("SERVICE") == set()
+    assert found(r"def \w+", "app/util.py") == {("app/util.py", 1)}
+    assert found("demo", "app") == set()
+    hit = engine.grep(repo.v1, "helper", ("app/util.py",))[0]
+    assert hit.text == "def helper():"
+    with pytest.raises(GitError):
+        engine.grep(repo.v1, "(unclosed")
+
+
+def test_python_engine_skips_binary_files(repo: Repo) -> None:
+    from tests.codeintel_repo import git  # noqa: PLC0415
+
+    (repo.work / "blob.bin").write_bytes(b"\x00\x01needle\x00")
+    (repo.work / "text.txt").write_text("needle\n")
+    git(repo.work, "add", ".")
+    git(repo.work, "commit", "-q", "-m", "binary")
+    head = git(repo.work, "rev-parse", "HEAD")
+    repo.mirror.fetch()
+    mirror = GitMirror.open(repo.mirror.path)
+    mirror._pcre = False
+    assert [(h.path, h.line) for h in mirror.grep(head, "needle")] == [("text.txt", 1)]

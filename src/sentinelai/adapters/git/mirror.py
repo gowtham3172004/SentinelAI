@@ -34,6 +34,7 @@ from sentinelai.domain.codeintel import (
 
 DEFAULT_TIMEOUT_S = 30.0
 MAX_OUTPUT_BYTES = 64 * 1024 * 1024
+PYTHON_GREP_MAX_FILE_BYTES = 2 * 1024 * 1024
 _MIRROR_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 # Mirror config keys git writes itself for `clone --mirror`. Anything else is refused.
@@ -83,6 +84,7 @@ class GitMirror:
         self.path = path
         self._timeout_s = timeout_s
         self._git = _git_binary()
+        self._pcre: bool | None = None  # learned on the first search
 
     # ------------------------------------------------------------------ lifecycle
 
@@ -188,24 +190,78 @@ class GitMirror:
 
     def grep(self, sha: str, pattern: str, paths: tuple[str, ...] = (), *,
              ignore_case: bool = False) -> list[GrepHit]:  # fmt: skip
-        args = ["grep", "-n", "-I", "-E", "--no-color", "--full-name", "--no-textconv"]
-        if ignore_case:
-            args.append("-i")
-        args += ["-e", pattern, require_sha(sha), "--", *(safe_repo_path(p) for p in paths)]
-        result = self._run_unchecked(*args)
-        if result.returncode == 1:
-            return []  # no match
-        if result.returncode != 0:
-            raise GitError(f"git grep failed: {_stderr(result)}")
+        """Regex search with Perl-compatible syntax (``\\w``, ``\\d``, ``\\b`` work everywhere).
+
+        Uses ``git grep -P`` when git has PCRE (backtracking-limited). Otherwise (Apple's git,
+        for example) the same blobs are scanned with Python's ``re``, so a pattern means the
+        same thing on every platform.
+        """
+        sha = require_sha(sha)
+        clean = tuple(safe_repo_path(p) for p in paths)
+        if self._pcre is not False:
+            args = ["grep", "-n", "-I", "-P", "--no-color", "--full-name", "--no-textconv"]
+            if ignore_case:
+                args.append("-i")
+            args += ["-e", pattern, sha, "--", *clean]
+            result = self._run_unchecked(*args)
+            if result.returncode == 1:
+                self._pcre = True
+                return []  # no match
+            if result.returncode == 0:
+                self._pcre = True
+                return _parse_grep(result.stdout, sha)
+            message = _stderr(result)
+            if "pcre" not in message.lower() and "perl" not in message.lower():
+                raise GitError(f"git grep failed: {message}")
+            self._pcre = False  # this git has no PCRE support
+        return self._grep_python(sha, pattern, clean, ignore_case=ignore_case)
+
+    def _grep_python(self, sha: str, pattern: str, paths: tuple[str, ...], *,
+                     ignore_case: bool) -> list[GrepHit]:  # fmt: skip
+        try:
+            regex = re.compile(pattern, re.IGNORECASE if ignore_case else 0)
+        except re.error as exc:
+            raise GitError(f"invalid regular expression: {exc}") from None
+        files = [
+            f
+            for f in self.list_files(sha)
+            if not paths or any(f == p or f.startswith(p.rstrip("/") + "/") for p in paths)
+        ]
         hits: list[GrepHit] = []
-        prefix = f"{sha}:"
-        for line in result.stdout.decode("utf-8", "replace").splitlines():
-            body = line.removeprefix(prefix)
-            path, _, rest = body.partition(":")
-            number, _, text = rest.partition(":")
-            if number.isdigit():
-                hits.append(GrepHit(path, int(number), text))
+        for path, data in self._read_blobs(sha, files):
+            if b"\x00" in data[:8192] or len(data) > PYTHON_GREP_MAX_FILE_BYTES:
+                continue  # binary or very large: skipped, like `git grep -I`
+            for number, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
+                if regex.search(line):
+                    hits.append(GrepHit(path, number, line))
         return hits
+
+    def _read_blobs(self, sha: str, paths: list[str]) -> list[tuple[str, bytes]]:
+        """Read many files at a revision with one ``git cat-file --batch`` process."""
+        if not paths:
+            return []
+        request = "".join(f"{sha}:{p}\n" for p in paths).encode("utf-8")
+        try:
+            result = subprocess.run(  # noqa: S603  # nosec B603 - fixed argv, no shell
+                [self._git, *_HARDENING, "--git-dir", str(self.path), "cat-file", "--batch"],
+                input=request, capture_output=True, env=_environment(),
+                timeout=self._timeout_s, cwd=self.path, check=False,
+            )  # fmt: skip
+        except subprocess.TimeoutExpired:
+            raise GitError(f"git timed out after {self._timeout_s:.0f}s") from None
+        if result.returncode != 0:
+            raise GitError(f"git cat-file failed: {_stderr(result)}")
+        out, position, blobs = result.stdout, 0, []
+        for path in paths:
+            end = out.index(b"\n", position)
+            header = out[position:end].split()
+            position = end + 1
+            if len(header) < 3 or header[1] != b"blob":
+                continue  # missing or not a blob (e.g. a submodule)
+            size = int(header[2])
+            blobs.append((path, out[position : position + size]))
+            position += size + 1
+        return blobs
 
     def archive(self, sha: str) -> tuple[bytes, str]:
         """``git archive`` tar of a revision and its SHA-256 (stable per revision, AT-CI-04)."""
@@ -261,6 +317,18 @@ def _stderr(result: subprocess.CompletedProcess[bytes]) -> str:
         return f"exit {result.returncode}"
     first = next((ln for ln in lines if ln.startswith(("fatal:", "error:"))), lines[-1])
     return first[:300]
+
+
+def _parse_grep(stdout: bytes, sha: str) -> list[GrepHit]:
+    hits: list[GrepHit] = []
+    prefix = f"{sha}:"
+    for line in stdout.decode("utf-8", "replace").splitlines():
+        body = line.removeprefix(prefix)
+        path, _, rest = body.partition(":")
+        number, _, text = rest.partition(":")
+        if number.isdigit():
+            hits.append(GrepHit(path, int(number), text))
+    return hits
 
 
 def _parse_commits(text: str) -> list[Commit]:
