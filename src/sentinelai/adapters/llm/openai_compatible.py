@@ -1,7 +1,7 @@
 """Adapter for any OpenAI-compatible chat-completions endpoint (ADR-017).
 
-One adapter covers Groq, Gemini (OpenAI-compatible endpoint), OpenRouter, Cerebras, Mistral,
-Ollama, LM Studio and vLLM. It talks HTTP directly with httpx so that rate-limit headers,
+One adapter covers OpenAI, Gemini (OpenAI-compatible endpoint), Groq, OpenRouter, Cerebras,
+Mistral, Ollama, LM Studio and vLLM. It talks HTTP directly with httpx so that rate-limit headers,
 errors and retries stay under our control. It never logs request bodies, and it never puts
 the API key into an exception message.
 """
@@ -132,9 +132,10 @@ class OpenAICompatibleProvider:
         body: dict[str, Any] = {
             "model": request.model,
             "messages": [{"role": m.role.value, "content": m.content} for m in request.messages],
-            "temperature": request.temperature,
             self._spec.max_tokens_param: request.max_output_tokens,
         }
+        if self._spec.send_temperature:
+            body["temperature"] = request.temperature
         if request.mode is StructuredMode.JSON_SCHEMA:
             if request.json_schema is None:
                 raise InvalidRequestError("json_schema mode requires a schema")

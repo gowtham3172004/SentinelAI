@@ -40,10 +40,14 @@ class ProviderSpec(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     name: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$")
-    adapter: Literal["openai_compatible"] = "openai_compatible"
+    # "openai_compatible": any chat-completions endpoint (OpenAI, Gemini, Groq, Ollama, ...).
+    # "anthropic": Claude through the official Anthropic SDK (Messages API).
+    adapter: Literal["openai_compatible", "anthropic"] = "openai_compatible"
     base_url: str
     api_key_env: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9_]{1,63}$")
     max_tokens_param: Literal["max_tokens", "max_completion_tokens"] = "max_tokens"
+    # Reasoning models (OpenAI gpt-5 family, current Claude models) reject a temperature.
+    send_temperature: bool = True
     # Some providers list models with a prefix their chat endpoint does not use
     # (Gemini lists "models/gemini-2.5-flash" but is called with "gemini-2.5-flash").
     model_id_prefix: str | None = None

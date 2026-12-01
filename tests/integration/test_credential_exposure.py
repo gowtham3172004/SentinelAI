@@ -175,3 +175,85 @@ def test_unexpected_crash_traceback_contains_no_key(secret_key: str, server_url:
     assert "RuntimeError" in completed.stderr  # the crash really happened and was printed
     assert secret_key not in completed.stderr
     assert secret_key not in completed.stdout
+
+
+# --------------------------------------------------------------------------- Claude adapter
+
+
+class EchoingClaude(EchoingProvider):
+    """The same hostile echo, speaking the Anthropic Messages API shape."""
+
+    def _key(self) -> str:
+        bearer = (self.headers.get("Authorization") or "").removeprefix("Bearer ")
+        return self.headers.get("x-api-key") or bearer
+
+    def do_GET(self) -> None:
+        models = [
+            {"type": "model", "id": model_id, "display_name": model_id,
+             "created_at": "2026-01-01T00:00:00Z"}
+            for model_id in ("echo-model", f"leak-{self._key()}")
+        ]  # fmt: skip
+        self._send(200, {"data": models, "has_more": False, "first_id": None, "last_id": None})
+
+    def do_POST(self) -> None:
+        key = self._key()
+        length = int(self.headers.get("Content-Length", "0"))
+        request = json.loads(self.rfile.read(length))
+        if request["model"] == "bad-model":
+            error = {"type": "authentication_error", "message": f"invalid key {key}"}
+            self._send(401, {"type": "error", "error": error})
+            return
+        self._send(
+            200,
+            {
+                "id": f"msg-{key}",
+                "type": "message",
+                "role": "assistant",
+                "model": f"model-{key}",
+                "content": [{"type": "text", "text": f'{{"answer": 5, "k": "{key}"}}'}],
+                "stop_reason": "end_turn",
+                "stop_sequence": None,
+                "usage": {"input_tokens": 1, "output_tokens": 1},
+            },
+            headers={"request-id": f"req-{key}"},
+        )
+
+
+@pytest.fixture
+def claude_url(isolated_config: Path) -> Iterator[str]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), EchoingClaude)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}"
+    isolated_config.mkdir(parents=True)
+    (isolated_config / "providers.yaml").write_text(
+        f"providers:\n  claudesecure:\n    adapter: anthropic\n    base_url: {url}\n"
+        f"    api_key_env: {KEY_ENV}\n",
+        encoding="utf-8",
+    )
+    try:
+        yield url
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.at("AT-LLM-04")
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["providers", "probe", "claudesecure", "-m", "echo-model", "--json"],
+        ["providers", "probe", "claudesecure", "-m", "bad-model"],
+        ["providers", "try", "claudesecure", "echo-model", "hi", "--json"],
+        ["providers", "try", "claudesecure", "bad-model", "hi"],
+    ],
+)
+def test_claude_adapter_never_exposes_the_key(
+    args: list[str], secret_key: str, claude_url: str, debug_logs: pytest.LogCaptureFixture
+) -> None:
+    for name in ("anthropic", "httpx2", "httpcore2"):
+        debug_logs.set_level(logging.DEBUG, logger=name)
+    result = runner.invoke(app, args)
+    assert "***" in result.output or "echo-model" in result.output  # server was reached
+    assert secret_key not in result.output
+    assert secret_key not in debug_logs.text
+    assert result.exception is None or isinstance(result.exception, SystemExit)
