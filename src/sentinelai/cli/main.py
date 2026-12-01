@@ -16,6 +16,7 @@ from rich.table import Table
 from sentinelai import __version__
 from sentinelai.apps.wiring import Context
 from sentinelai.cli import doctor as doctor_checks
+from sentinelai.cli.code import code_app
 from sentinelai.cli.db import audit_app, db_app
 from sentinelai.cli.telemetry import detect_app, incidents_app, ingest_app, serve_app
 from sentinelai.config.providers import RegistryError
@@ -40,6 +41,7 @@ app.add_typer(ingest_app, name="ingest")
 app.add_typer(detect_app, name="detect")
 app.add_typer(incidents_app, name="incidents")
 app.add_typer(serve_app, name="serve")
+app.add_typer(code_app, name="code")
 
 console = Console(highlight=False)
 err_console = Console(stderr=True, highlight=False)
