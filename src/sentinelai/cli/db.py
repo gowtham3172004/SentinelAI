@@ -7,6 +7,7 @@ service's. The URL and its password are never printed.
 from __future__ import annotations
 
 import json
+import os
 from typing import Annotated
 from uuid import UUID
 
@@ -18,6 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from sentinelai.adapters.db import migrate
 from sentinelai.adapters.db.authority import grants_sql, load_matrix
+from sentinelai.adapters.db.roles import LoginRoleError, ensure_login
 from sentinelai.adapters.db.session import audit_chain_ids, connect, verify_chain
 from sentinelai.adapters.redaction import redact
 from sentinelai.config.settings import Settings
@@ -99,6 +101,31 @@ def db_grants_sql(
         err_console.print(f"[red]error:[/red] not in the authority matrix: {', '.join(unknown)}")
         raise typer.Exit(2)
     typer.echo(grants_sql(matrix, table), nl=False)
+
+
+@db_app.command("create-login")
+def db_create_login(
+    name: Annotated[str, typer.Argument(help="Login role name, e.g. sentinel_telemetry.")],
+    group: Annotated[str, typer.Option(help="Group role from the authority matrix.")],
+    password_env: Annotated[
+        str, typer.Option(help="Environment variable holding the password (never an argument).")
+    ],
+) -> None:
+    """Create or update a service login that is a member of one group role (idempotent)."""
+    password = os.environ.get(password_env, "")
+    if not password:
+        err_console.print(f"[red]error:[/red] {password_env} is not set")
+        raise typer.Exit(2)
+    url = _admin_url()
+    try:
+        with connect(url, autocommit=True) as conn:
+            created = ensure_login(conn, name, group, password, set(load_matrix().roles))
+    except LoginRoleError as exc:
+        err_console.print(f"[red]error:[/red] {exc}")
+        raise typer.Exit(2) from None
+    except psycopg.Error as exc:
+        raise _db_error(exc) from None
+    console.print(f"login {name} {'created' if created else 'updated'} (member of {group})")
 
 
 @audit_app.command("verify")

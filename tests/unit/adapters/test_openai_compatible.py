@@ -249,3 +249,22 @@ async def test_api_key_never_appears_in_errors(secret: str, status: int) -> None
     assert secret not in str(caught.value)
     assert secret not in repr(caught.value.args)
     assert secret not in (getattr(caught.value, "failed_generation", None) or "")
+
+
+async def test_temperature_is_omitted_when_the_provider_rejects_it() -> None:
+    bodies: list[dict[str, Any]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(req.content))
+        return httpx.Response(200, json=ok_completion())
+
+    reasoning = REMOTE.model_copy(
+        update={"send_temperature": False, "max_tokens_param": "max_completion_tokens"}
+    )
+    async with make(handler, spec=reasoning) as provider:
+        await provider.complete(request())
+    async with make(handler) as provider:
+        await provider.complete(request())
+    assert "temperature" not in bodies[0]
+    assert bodies[0]["max_completion_tokens"] == 64
+    assert bodies[1]["temperature"] == 0.0

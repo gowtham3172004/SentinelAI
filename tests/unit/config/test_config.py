@@ -56,9 +56,10 @@ def test_settings_paths_follow_config_dir(isolated_config: Path) -> None:
 
 def test_registry_presets_cover_remote_and_local_providers() -> None:
     registry = load_registry(None)
-    assert {"groq", "gemini", "openrouter", "cerebras", "mistral", "ollama", "lmstudio"} <= set(
-        registry.providers
-    )
+    assert {
+        "anthropic", "openai", "gemini", "groq", "openrouter", "cerebras", "mistral",
+        "ollama", "lmstudio",
+    } <= set(registry.providers)  # fmt: skip
     assert registry.provider("ollama").local
     assert registry.models_for("groq")
     with pytest.raises(RegistryError, match="unknown provider 'nope'"):
@@ -101,3 +102,33 @@ def test_registry_file_rejects_invalid_content(tmp_path: Path, content: str) -> 
     path.write_text(content, encoding="utf-8")
     with pytest.raises(RegistryError):
         load_registry(path)
+
+
+def test_claude_and_openai_presets() -> None:
+    registry = load_registry(None)
+    claude = registry.provider("anthropic")
+    assert claude.adapter == "anthropic"
+    assert claude.api_key_env == "ANTHROPIC_API_KEY"
+    assert not claude.local
+    assert {m.tier for m in registry.models_for("anthropic")} == {"fast", "strong", "judge"}
+    assert all(m.capabilities.json_object is False for m in registry.models_for("anthropic"))
+    openai = registry.provider("openai")
+    assert openai.adapter == "openai_compatible"
+    assert openai.max_tokens_param == "max_completion_tokens"
+    assert openai.send_temperature is False
+    assert registry.provider("gemini").model_id_prefix == "models/"
+
+
+def test_context_dispatches_on_adapter_kind(isolated_config: Path) -> None:
+    from pydantic import SecretStr  # noqa: PLC0415
+
+    from sentinelai.adapters.llm.anthropic_native import AnthropicProvider  # noqa: PLC0415
+    from sentinelai.adapters.llm.openai_compatible import OpenAICompatibleProvider  # noqa: PLC0415
+    from sentinelai.apps.wiring import Context  # noqa: PLC0415
+
+    environ = {"ANTHROPIC_API_KEY": "k-ant", "OPENAI_API_KEY": "k-oai"}
+    ctx = Context(Settings(), environ=environ)
+    assert isinstance(ctx.provider("anthropic"), AnthropicProvider)
+    assert isinstance(ctx.provider("openai"), OpenAICompatibleProvider)
+    assert isinstance(ctx.provider("ollama"), OpenAICompatibleProvider)
+    assert ctx.secrets.get("ANTHROPIC_API_KEY") == SecretStr("k-ant")

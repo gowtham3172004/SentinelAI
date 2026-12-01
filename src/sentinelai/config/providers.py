@@ -15,9 +15,26 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, Field
 
+from sentinelai.domain.llm import ModelCapabilities
 from sentinelai.domain.providers import ModelSpec, ProviderSpec
 
 PRESET_PROVIDERS: tuple[ProviderSpec, ...] = (
+    ProviderSpec(
+        name="anthropic",
+        adapter="anthropic",
+        base_url="https://api.anthropic.com",
+        api_key_env="ANTHROPIC_API_KEY",
+        send_temperature=False,
+        docs_url="https://platform.claude.com/docs",
+    ),
+    ProviderSpec(
+        name="openai",
+        base_url="https://api.openai.com/v1",
+        api_key_env="OPENAI_API_KEY",
+        max_tokens_param="max_completion_tokens",
+        send_temperature=False,  # reasoning models accept only the default temperature
+        docs_url="https://platform.openai.com/docs",
+    ),
     ProviderSpec(
         name="groq",
         base_url="https://api.groq.com/openai/v1",
@@ -65,7 +82,35 @@ PRESET_PROVIDERS: tuple[ProviderSpec, ...] = (
 # live probe (docs/spikes/llm-feasibility.md). "callable" means it served a request and
 # returned schema-valid JSON for a trivial prompt; it says nothing about model quality.
 _PROBED = "callable, json_schema+json_object ok (probe 2026-11-03)"
+_UNPROBED = "candidate; not yet probed live"
+_CLAUDE = ModelCapabilities(json_schema=True, json_object=False)
 SUGGESTED_MODELS: tuple[ModelSpec, ...] = (
+    ModelSpec(
+        provider="anthropic",
+        model="claude-opus-5-5",
+        family="claude",
+        tier="strong",
+        capabilities=_CLAUDE,
+        note=_UNPROBED,
+    ),
+    ModelSpec(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        family="claude",
+        tier="judge",
+        capabilities=_CLAUDE,
+        note=_UNPROBED,
+    ),
+    ModelSpec(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        family="claude",
+        tier="fast",
+        capabilities=_CLAUDE,
+        note=_UNPROBED,
+    ),
+    ModelSpec(provider="openai", model="gpt-5", family="gpt", tier="strong", note=_UNPROBED),
+    ModelSpec(provider="openai", model="gpt-5-mini", family="gpt", tier="fast", note=_UNPROBED),
     ModelSpec(
         provider="groq", model="openai/gpt-oss-20b", family="gpt-oss", tier="fast", note=_PROBED
     ),
