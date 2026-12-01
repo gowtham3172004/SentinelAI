@@ -70,6 +70,8 @@ services:
       timeout: 3s
       retries: 6
 
+  # Also hosts the operator CLI, including code intelligence: repository mirrors live in the
+  # `mirrors` volume (`docker compose ... exec detect sentinelai code mirror URL --name NAME`).
   detect:
     image: *image
     restart: unless-stopped
@@ -77,6 +79,7 @@ services:
     environment: *service-env
     volumes:
       - ${SENTINELAI_TARGET_CONFIG:?set SENTINELAI_TARGET_CONFIG to your sentinel.yaml}:/config/sentinel.yaml:ro
+      - mirrors:/data
     networks: [backend]
     depends_on:
       setup: {condition: service_completed_successfully}
@@ -104,3 +107,4 @@ networks:
 
 volumes:
   pgdata:
+  mirrors:
