@@ -136,6 +136,13 @@ WRITES: dict[str, WriteCase] = {
         ("UPDATE incident_fingerprints SET occurrences = 999 WHERE tenant_id = %s",
          "occurrences"),
     ),
+    "investigations": WriteCase(
+        "r_orch",
+        lambda o, p: ("INSERT INTO investigations (tenant_id, incident_id, mode, bundle, "
+                      "bundle_sha256) VALUES (%s, %s, 'deterministic', '{}', %s)",
+                      (o.id, p.incident, "0" * 64)),
+        ("UPDATE investigations SET outcome = 'tampered' WHERE tenant_id = %s", "outcome"),
+    ),
     "noise_rules": WriteCase(
         "r_api",
         lambda o, p: ("INSERT INTO noise_rules (tenant_id, service_id, fingerprint) "

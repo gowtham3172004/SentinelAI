@@ -16,7 +16,7 @@ services:
       TZ: UTC
     command: ["postgres", "-c", "timezone=UTC", "-c", "log_timezone=UTC"]
     ports:
-      - "127.0.0.1:${SENTINELAI_DEV_DB_PORT:-55432}:5432"
+      - "127.0.0.1:${SENTINELAI_DEV_DB_PORT:-15432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -70,6 +70,27 @@ services:
     environment: *sentinel-env
     volumes:
       - ${SENTINELAI_TARGET_CONFIG:-./demo/app/sentinel.yaml}:/config/sentinel.yaml:ro
+    depends_on:
+      sentinel-migrate: {condition: service_completed_successfully}
+
+  sentinel-worker:
+    profiles: ["sentinel"]
+    image: sentinelai:dev
+    restart: unless-stopped
+    command: ["worker", "--target-config", "/config/sentinel.yaml"]
+    environment:
+      <<: *sentinel-env
+      SENTINELAI_LLM_PROVIDER: ${SENTINELAI_LLM_PROVIDER:-}
+      SENTINELAI_LLM_MODEL: ${SENTINELAI_LLM_MODEL:-}
+      SENTINELAI_WEBHOOK_URL: ${SENTINELAI_WEBHOOK_URL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    volumes:
+      - ${SENTINELAI_TARGET_CONFIG:-./demo/app/sentinel.yaml}:/config/sentinel.yaml:ro
+      - ./.demo/shop-repo:/demo/shop-repo:ro
+      - mirrors:/data
     depends_on:
       sentinel-migrate: {condition: service_completed_successfully}
 
@@ -158,3 +179,4 @@ networks:
 
 volumes:
   pgdata:
+  mirrors:

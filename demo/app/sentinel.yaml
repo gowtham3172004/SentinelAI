@@ -4,7 +4,7 @@ version: 1
 service: shop-api
 repository:
   name: shop-api            # local mirror name; `sentinelai code mirror` creates it
-  url: .demo/shop-repo      # any git URL or path (the demo generates this repository)
+  url: /demo/shop-repo      # any git URL or path (the demo repository, as mounted in compose)
 source_roots: [shop/]
 telemetry:
   app_root: /app            # path prefix in production stack traces

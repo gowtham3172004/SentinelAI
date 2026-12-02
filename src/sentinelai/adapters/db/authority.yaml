@@ -221,6 +221,16 @@ tables:
       r_api: [select, insert, update, delete]
       r_readonly: [select]
 
+  investigations:
+    scope: tenant
+    grants:
+      r_orch: [select, insert]
+      r_api: [select]
+      r_readonly: [select]
+    update_columns:   # the evidence bundle and its hash are frozen at insert
+      r_orch: [status, outcome, mode, provider, model, report, report_md, usage, finished_at,
+               error]
+
   incident_transition_rules:
     scope: platform
     grants: {}   # read only by incident_transition() (owner)

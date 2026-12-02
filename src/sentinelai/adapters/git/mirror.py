@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import os
 import re
@@ -23,6 +24,7 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
+from sentinelai.adapters.redaction import register_secret
 from sentinelai.domain.codeintel import (
     BlameLine,
     CodeIntelError,
@@ -95,7 +97,9 @@ class GitMirror:
         return mirror
 
     @classmethod
-    def create(cls, source: str, path: Path, *, timeout_s: float = 600.0) -> GitMirror:
+    def create(
+        cls, source: str, path: Path, *, timeout_s: float = 600.0, token: str | None = None
+    ) -> GitMirror:
         """``git clone --mirror`` with no hook templates.
 
         The user's credential helpers still apply to the clone, so private repositories work.
@@ -106,7 +110,7 @@ class GitMirror:
         path.parent.mkdir(parents=True, exist_ok=True)
         if source.startswith("-"):
             raise GitError(f"invalid source: {source!r}")
-        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", **_token_env(token)}
         args = [_git_binary(), *_HARDENING, "clone", "--mirror", "--quiet", "--template=",
                 "--", source, str(path)]  # fmt: skip
         local = Path(source)
@@ -128,9 +132,9 @@ class GitMirror:
             _run(args, env=env, timeout_s=timeout_s, cwd=None)
         return cls.open(path)
 
-    def fetch(self, *, timeout_s: float = 600.0) -> None:
+    def fetch(self, *, timeout_s: float = 600.0, token: str | None = None) -> None:
         self.check_config()
-        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", **_token_env(token)}
         _run([self._git, *_HARDENING, "--git-dir", str(self.path), "fetch", "--prune", "--quiet",
               "origin"], env=env, timeout_s=timeout_s, cwd=None)  # fmt: skip
 
@@ -280,6 +284,20 @@ class GitMirror:
         if result.returncode != 0:
             raise GitError(f"git {args[0]} failed: {_stderr(result)}")
         return result.stdout
+
+
+def _token_env(token: str | None) -> dict[str, str]:
+    """HTTPS token auth through git's environment config: never in argv, URLs or the mirror.
+
+    Works for GitHub (``x-access-token``), GitLab and Bitbucket app passwords and most hosts.
+    """
+    if not token:
+        return {}
+    basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    register_secret(token)
+    register_secret(basic)
+    return {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.extraHeader",
+            "GIT_CONFIG_VALUE_0": f"Authorization: Basic {basic}"}  # fmt: skip
 
 
 def mirror_path(root: Path, name: str) -> Path:
