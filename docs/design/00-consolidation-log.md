@@ -4,7 +4,7 @@ Version 1.1-draft · 2026-10-31 · Status: **for review**
 
 ## 0.1 Precedence
 
-1. The two original documents (`Sentinel AI Project Document.md`, called **D1**, and `Sentinel AI Technical Design Document and Roadmap.md`, called **D2**) are the **frozen baseline**. They stay in the repository unchanged.
+1. The two original documents (`docs/baseline/D1-project-document.md`, called **D1**, and `docs/baseline/D2-technical-design.md`, called **D2**) are the **frozen baseline**. They stay in the repository unchanged.
 2. The files in `docs/design/` and `docs/adr/` **amend** the baseline. Where they conflict with D1 or D2, the amendment wins, **and the conflict is listed in this log**.
 3. Anything in D1 or D2 that is not mentioned here **still applies as written**.
 4. No requirement is removed or weakened. Every change below is labelled with its direction:
@@ -35,6 +35,7 @@ Version 1.1-draft · 2026-10-31 · Status: **for review**
 | OD-15 (2026-10-31) | **Terminal-first and cross-platform.** The `sentinelai` CLI runs natively on Windows, Linux and macOS for everything except sandboxed execution, which needs a Linux host (04 §5). The P0-12 provider probe is built as product code (`sentinelai providers probe`) instead of a throwaway spike. Dev tasks run through `uv run …` (cross-platform) instead of a Makefile. | 13 §5 |
 | OD-16 (2026-11-03) | **Pragmatic scope:** become usable end to end first; keep safety-critical controls; replace or defer enterprise infrastructure (multi-tenant admin, multi-signer attestation, passkeys, managed canary, PITR, notification platform). Explicit owner-approved deferrals (direction W) are listed in ADR-023. | ADR-023, 09 §0 |
 | OD-17 (2026-12-01) | **Frontier providers and GitHub distribution:** support Claude (Anthropic), OpenAI and Gemini next to the free-tier providers, and make Sentinel installable from GitHub (published image, releases, production bundle). Claude uses the official Anthropic SDK, an explicit amendment of ADR-017's no-vendor-SDK rule; every gateway guarantee is kept. Direction: adds capability, weakens nothing. | ADR-024, `docs/guides/deploying.md` |
+| OD-18 (2026-12-02) | **Simple adoption:** make Sentinel easy for anyone to adopt and run live. Investigation ships first in a lean form: one structured model call plus deterministic checks, or a deterministic report with no model. The FSM, prediction battery, sandbox, approval and PR delivery remain required and are tracked in the progress log, not removed. Direction: adds capability, weakens nothing. | 13 §5, README |
 
 ## 0.3 Review findings and their disposition
 

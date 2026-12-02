@@ -5,6 +5,19 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 ## [0.2.0] - unreleased
 
 ### Added
+- **Getting started in four steps:**
+  - `sentinelai init` writes a commented `sentinel.yaml` for any project (detects language, code folders and git remote; never copies credentials).
+  - `sentinelai deploy init` writes `deploy/.env` with fresh secrets.
+  - `sentinelai send-deploy` reports a deploy or config change from CI in one signed request.
+- **Investigations** (lean MVP increment 5):
+  - Every new incident is investigated by the new `worker` service. It freezes a hashed evidence bundle: summary, signals, stack traces, timeline, release, ranked code, excerpts and commits.
+  - Without a model the report is deterministic, and no data leaves. With a configured model (`SENTINELAI_LLM_PROVIDER`, `SENTINELAI_LLM_MODEL`), the report must give rival hypotheses, including a non-code alternative, each citing bundle evidence.
+  - Invalid citations get one repair, then fall back to the deterministic report. Rate limits retry later.
+  - The incident moves to `awaiting_human`.
+  - `sentinelai investigate`, `sentinelai report`, `sentinelai worker`.
+  - Migration 0003: `investigations`, with the bundle frozen by grants.
+- **Notifications:** one webhook (`SENTINELAI_WEBHOOK_URL`) for incidents and reports. Slack and Discord messages, or HMAC-signed JSON. Delivered at least once from the outbox. `sentinelai notify-test` checks it.
+- Private repositories: `SENTINELAI_GIT_TOKEN`, passed to git through its environment, never in argv or URLs.
 - **Model providers:**
   - Anthropic Claude through the official Anthropic SDK (schema-enforced JSON output, rate-limit headers, the same error and redaction guarantees as other providers). See ADR-024.
   - An OpenAI preset. Gemini, Groq, OpenRouter, Cerebras, Mistral, Ollama and LM Studio remain supported.
@@ -28,6 +41,10 @@ All notable changes to this project. The format follows [Keep a Changelog](https
   - `repository:` section in `sentinel.yaml`; the image now includes git and a `/data` volume for mirrors.
 
 ### Changed
+- **Repository layout:** the D1/D2 baseline documents move to `docs/baseline/`; the dev stack drops the unused OpenTelemetry Collector container.
+- **README:** rewritten around the four-step start.
+- **Production bundle:** adds the `worker` service and a `sentinel_worker` login (`r_orch`).
+- **Incident commands:** work under any service login that can read incidents.
 - The demo traffic runner accepts any HTTP client with a `request` method (httpx or httpx2).
 
 ## [0.1.0] - 2026-11-04 (development milestone, not tagged)

@@ -300,7 +300,9 @@ class PgTelemetryTx:
             "%s, %s)", (public_id, Jsonb(payload)),
         )  # fmt: skip
         queue.emit(self.conn, "incident.created", "incident", str(incident_id),
-                   {"public_id": public_id, "severity": incident.severity},
+                   {"public_id": public_id, "severity": incident.severity,
+                    "title": incident.title, "class_prior": prior.incident_class,
+                    "code_patch_candidate": prior.code_patch_candidate},
                    tenant_id=self.tenant_id)  # fmt: skip
         if incident.investigate:
             queue.enqueue(self.conn, INVESTIGATION_QUEUE, "investigate",

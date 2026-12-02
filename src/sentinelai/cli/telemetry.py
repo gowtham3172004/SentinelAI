@@ -42,8 +42,10 @@ err_console = Console(stderr=True, highlight=False)
 ROLE = "r_telemetry"
 
 TargetOption = Annotated[
-    Path | None, typer.Option("--target-config", help="The project's sentinel.yaml.")
-]
+    Path | None,
+    typer.Option("--target-config", envvar="SENTINELAI_TARGET_CONFIG",
+                 help="The project's sentinel.yaml."),
+]  # fmt: skip
 JsonOption = Annotated[bool, typer.Option("--json", help="Machine-readable JSON output.")]
 
 
@@ -69,6 +71,16 @@ def _open(settings: Settings) -> tuple[psycopg.Connection, UUID]:
     except (psycopg.Error, LookupError) as exc:
         err_console.print(f"[red]error:[/red] {redact(str(exc)).splitlines()[0]}")
         raise typer.Exit(1) from None
+
+
+def _read_role(conn: psycopg.Connection) -> str:
+    """A read role this login holds: telemetry, else orchestrator (the worker's login)."""
+    for role in (ROLE, "r_orch", "r_api", "r_readonly"):
+        row = conn.execute("SELECT pg_has_role(current_user, %s, 'MEMBER')", (role,)).fetchone()
+        conn.rollback()
+        if row and row[0]:
+            return role
+    return ROLE
 
 
 def _target(path: Path | None) -> TargetConfig:
@@ -202,7 +214,7 @@ def incidents_list(
     settings = _settings()
     conn, tenant = _open(settings)
     where = " WHERE i.status NOT IN ('resolved','closed','suppressed')" if status == "open" else ""
-    with conn, tenant_transaction(conn, tenant, role=ROLE):
+    with conn, tenant_transaction(conn, tenant, role=_read_role(conn)):
         rows = conn.execute(_LIST + where + " ORDER BY i.detected_at DESC LIMIT 200").fetchall()
     keys = ("id", "status", "severity", "service", "title", "class_prior", "code_patch_candidate",
             "first_seen", "signals")  # fmt: skip
@@ -228,7 +240,7 @@ def incidents_show(
     """Show one incident: classification reasons, signals and fingerprints."""
     settings = _settings()
     conn, tenant = _open(settings)
-    with conn, tenant_transaction(conn, tenant, role=ROLE):
+    with conn, tenant_transaction(conn, tenant, role=_read_role(conn)):
         row = conn.execute(
             "SELECT i.id, i.public_id, i.status::text, i.severity::text, s.name, i.title, "
             "i.class_prior::text, i.class_prior_rule, i.class_prior_reasons, "
@@ -296,7 +308,7 @@ def incidents_localize(
     """
     settings = _settings()
     conn, tenant = _open(settings)
-    with conn, tenant_transaction(conn, tenant, role=ROLE):
+    with conn, tenant_transaction(conn, tenant, role=_read_role(conn)):
         context = load_incident_code(conn, incident)
     if context is None:
         err_console.print(f"[red]error:[/red] no incident {incident}")

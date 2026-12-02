@@ -122,3 +122,17 @@ jobs:
                  -e 's|PASSWORD=$|PASSWORD=ci-placeholder-not-a-secret|' \
                  -e 's|TOKEN=$|TOKEN=ci-placeholder|' -e 's|SECRET=$|SECRET=ci-placeholder|' deploy/.env
           docker compose -f deploy/compose.yaml --env-file deploy/.env config --quiet
+      - name: Run the production bundle (every service healthy and staying up)
+        run: |
+          docker run --rm -v "$PWD":/w -w /w -u "$(id -u)" sentinelai:ci deploy init             --target-config demo/app/sentinel.yaml --out /w/deploy/.env.ci
+          sed -i -e "s|^SENTINELAI_TARGET_CONFIG=.*|SENTINELAI_TARGET_CONFIG=$PWD/demo/app/sentinel.yaml|"                  -e "s|^SENTINELAI_VERSION=.*|SENTINELAI_VERSION=ci|" deploy/.env.ci
+          echo "SENTINELAI_IMAGE=sentinelai" >> deploy/.env.ci
+          DC="docker compose -f deploy/compose.yaml --env-file deploy/.env.ci"
+          $DC up -d --wait
+          sleep 15
+          $DC ps
+          test "$($DC ps worker --format '{{.State}}')" = "running"
+          test "$($DC ps detect --format '{{.State}}')" = "running"
+          $DC exec -T worker sentinelai incidents list
+          curl -fsS http://127.0.0.1:8090/healthz
+          $DC down -v
