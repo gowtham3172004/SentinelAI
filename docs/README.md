@@ -1,8 +1,8 @@
 # Sentinel AI documentation
 
 ## Baseline (frozen)
-- `../Sentinel AI Project Document.md` (**D1**): vision, goals, capabilities, scope.
-- `../Sentinel AI Technical Design Document and Roadmap.md` (**D2**): build specification.
+- [baseline/D1-project-document.md](baseline/D1-project-document.md) (**D1**): vision, goals, capabilities, scope.
+- [baseline/D2-technical-design.md](baseline/D2-technical-design.md) (**D2**): build specification.
 
 ## Consolidated specification (v1.1-draft, amends the baseline)
 These documents amend D1 and D2. Where they conflict, the amendment wins, and every conflict is logged in `00`. Anything not amended still applies as written.

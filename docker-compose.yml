@@ -1,5 +1,5 @@
 # Local development stack (docs/design/07 section 5).
-#   docker compose --profile core up -d        # Postgres 16 + pgvector, OTel Collector
+#   docker compose --profile core up -d        # Postgres 16 + pgvector
 # On Windows+WSL2 the VM stops when idle; containers restart with Docker (restart policy).
 # Ports bind to 127.0.0.1 only. Credentials come from .env (git-ignored); see .env.example.
 name: sentinelai
@@ -24,17 +24,6 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
-
-  otel-collector:
-    profiles: ["core"]
-    image: otel/opentelemetry-collector-contrib:0.115.1
-    restart: unless-stopped
-    command: ["--config=/etc/otelcol/config.yaml"]
-    volumes:
-      - ./ops/otel-collector.yaml:/etc/otelcol/config.yaml:ro
-    ports:
-      - "127.0.0.1:4318:4318"   # OTLP/HTTP
-      - "127.0.0.1:13133:13133" # health_check extension
 
   # ------------------------------------------------------------------ Sentinel (profile sentinel)
   # docker compose --profile core --profile sentinel up -d --build

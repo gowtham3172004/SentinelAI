@@ -4,7 +4,7 @@ Version 1.1-draft · 2026-10-31 · Status: **for review**
 
 ## 0.1 Precedence
 
-1. The two original documents (`Sentinel AI Project Document.md`, called **D1**, and `Sentinel AI Technical Design Document and Roadmap.md`, called **D2**) are the **frozen baseline**. They stay in the repository unchanged.
+1. The two original documents (`docs/baseline/D1-project-document.md`, called **D1**, and `docs/baseline/D2-technical-design.md`, called **D2**) are the **frozen baseline**. They stay in the repository unchanged.
 2. The files in `docs/design/` and `docs/adr/` **amend** the baseline. Where they conflict with D1 or D2, the amendment wins, **and the conflict is listed in this log**.
 3. Anything in D1 or D2 that is not mentioned here **still applies as written**.
 4. No requirement is removed or weakened. Every change below is labelled with its direction:
