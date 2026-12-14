@@ -18,20 +18,23 @@ from rich.markup import escape
 from sentinelai.adapters.db import investigations as store
 from sentinelai.adapters.db.session import connect, tenant_transaction
 from sentinelai.adapters.db.telemetry_store import resolve_tenant
+from sentinelai.adapters.notify.email import incident_mail
 from sentinelai.adapters.notify.webhook import DeliveryError
 from sentinelai.adapters.redaction import redact
 from sentinelai.apps.worker import (
     InvestigationError,
+    make_email,
     make_webhook,
     run_investigation,
     run_worker,
 )
+from sentinelai.cli.setup import run_in_deployment
 from sentinelai.config.settings import Settings
 from sentinelai.config.target import TargetConfig, load_target_config
 from sentinelai.domain.llm import ProviderError
 
 console = Console(highlight=False, soft_wrap=True)
-err_console = Console(stderr=True, highlight=False)
+err_console = Console(stderr=True, highlight=False, soft_wrap=True)
 
 TargetOption = Annotated[
     Path | None,
@@ -49,6 +52,7 @@ def _fail(message: str, code: int = 1) -> typer.Exit:
 def _settings() -> Settings:
     settings = Settings()
     if settings.database_url is None:
+        run_in_deployment()
         raise _fail("set SENTINELAI_DATABASE_URL", 2)
     return settings
 
@@ -144,20 +148,28 @@ def worker_cmd(
 
 
 def notify_test_cmd() -> None:
-    """Send a test message to the configured webhook."""
+    """Send a test notification to every configured channel (webhook and email)."""
     settings = Settings()
     try:
-        webhook = make_webhook(settings)
+        webhook, email = make_webhook(settings), make_email(settings)
     except ValueError as exc:
         raise _fail(str(exc), 2) from None
-    if webhook is None:
-        raise _fail("set SENTINELAI_WEBHOOK_URL first", 2)
+    if webhook is None and email is None:
+        raise _fail("set SENTINELAI_WEBHOOK_URL or SENTINELAI_SMTP_HOST and SENTINELAI_SMTP_TO", 2)
     payload = {"public_id": "INC-TEST", "severity": "sev4", "class_prior": "unknown",
                "title": "Sentinel AI test notification"}  # fmt: skip
-    try:
-        delivered = webhook.send("test", "incident.created", payload)
-    except DeliveryError as exc:
-        raise _fail(str(exc)) from None
-    if not delivered:
-        raise _fail("the webhook rejected the message (check the URL)")
-    console.print(f"sent a test message ({webhook.format} format)")
+    if webhook is not None:
+        try:
+            delivered = webhook.send("test", "incident.created", payload)
+        except DeliveryError as exc:
+            raise _fail(f"webhook: {exc}") from None
+        if not delivered:
+            raise _fail("the webhook rejected the message (check the URL)")
+        console.print(f"sent a test message to the webhook ({webhook.format} format)")
+    if email is not None:
+        subject, text, severity, headline = incident_mail(payload)
+        try:
+            email.send(email.compose(subject, text, severity=severity, headline=headline))
+        except DeliveryError as exc:
+            raise _fail(f"email: {exc}") from None
+        console.print(f"sent a test email to {', '.join(email.recipients)}")

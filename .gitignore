@@ -37,3 +37,5 @@ secrets.env
 
 # Production bundle backups (database dumps contain tenant data)
 /deploy/backups/
+/.ci-deploy/
+/sentinel-deploy/
