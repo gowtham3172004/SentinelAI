@@ -1,0 +1,15 @@
+# Sandbox override: lets the worker start sandbox containers on this host's Docker daemon.
+# Written by `sentinelai deploy init --sandbox`; used by `sentinelai up` automatically.
+#
+# SECURITY: access to the Docker daemon is equivalent to root on this host. Use this on a
+# dedicated machine or VM, or point SENTINELAI_SANDBOX_DOCKER_HOST at a separate Docker host
+# instead (docs/guides/sandbox.md). Sandbox containers themselves run with no network, no
+# Linux capabilities and resource limits.
+services:
+  worker:
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - "${DOCKER_GID:-0}"
+    environment:
+      SENTINELAI_SANDBOX_RUNTIME: ${SENTINELAI_SANDBOX_RUNTIME:-}

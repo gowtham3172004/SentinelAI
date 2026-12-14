@@ -17,21 +17,15 @@ Sentinel never changes your code or your systems.
 
 ## 1. Run Sentinel
 
-Production (any Docker host): follow [deploying.md](deploying.md). In short:
+Same steps for a laptop and a server (details: [deploying.md](deploying.md)):
 
 ```sh
-sentinelai deploy init --target-config /path/to/sentinel.yaml
-docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --wait
+sentinelai init              # in your project: writes sentinel.yaml
+sentinelai deploy init       # writes sentinel-deploy/ (compose.yaml, .env with fresh secrets)
+sentinelai up                # starts PostgreSQL, the ingest API, the detector and the worker
 ```
 
-The production bundle creates one unprivileged database login per service (`sentinel_telemetry` for ingest and detection, `sentinel_worker` for investigations), and each service also switches to its group role in every transaction.
-
-Local evaluation from a clone of this repository:
-
-```sh
-cp .env.example .env    # set SENTINELAI_DEV_DB_PASSWORD, SENTINELAI_INGEST_TOKEN, SENTINELAI_RELEASE_WEBHOOK_SECRET
-SENTINELAI_TARGET_CONFIG=/path/to/sentinel.yaml docker compose --profile core --profile sentinel up -d --build
-```
+The bundle creates one unprivileged database login per service: `sentinel_telemetry` for ingest and detection, `sentinel_worker` for investigations. Each service also switches to its group role in every transaction.
 
 ## 2. Describe your project: `sentinel.yaml`
 
@@ -108,13 +102,20 @@ request.headers.Authorization = "Bearer ${SENTINELAI_INGEST_TOKEN}"
 
 Retries are safe. A batch with the same `Idempotency-Key` header, or, without one, the same body, is counted once.
 
-### c) Tail a log file (simplest; single host)
+### c) Ship a log file (simplest; any project, any format)
 
 ```sh
-sentinelai ingest file /var/log/checkout/app.jsonl --follow --target-config sentinel.yaml
+sentinelai ship logs/app.log --follow
 ```
 
-The file cursor is stored with each batch, so restarts resume exactly where they stopped. Rotation (rename or copy-truncate) is detected.
+This works with **plain-text logs** as well as JSON:
+- Lines like `2026-12-14 10:00:05 ERROR request failed` become records with their level and time.
+- Multi-line stack traces become one record carrying the exception type, message and the full trace. Supported: Python `Traceback`, Java/Kotlin (`at ...`, `Caused by:`), Node.js (`Error: ...` with `at ...`) and Go `panic:`.
+- `--follow` keeps sending new lines and survives log rotation; `--from-start` also sends what is already in the file.
+- The ingest token is read from `sentinel-deploy/.env`. To ship to a remote Sentinel, set `SENTINELAI_URL` and `SENTINELAI_INGEST_TOKEN`.
+- Batches carry an idempotency key, and failures are retried, so nothing is lost or counted twice.
+
+On a server with direct database access you can also tail with `sentinelai ingest file app.jsonl --follow --target-config sentinel.yaml`. It stores a cursor with each batch, so restarts resume exactly where they stopped.
 
 ## 4. Send release and config events from CI/CD
 

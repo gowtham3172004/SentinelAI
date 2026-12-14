@@ -35,6 +35,7 @@ from tests.db.test_e2e_demo_detection import (
     settings,
 )
 from tests.demo.conftest import probe
+from tests.smtp_fake import smtp_server
 
 pytestmark = pytest.mark.db
 __all__ = ["payment_url"]
@@ -76,13 +77,18 @@ def tenant(db_url: str) -> Iterator[tuple[str, Any, PgTelemetryStore]]:
         yield slug, row[0], PgTelemetryStore(conn, row[0], role="r_telemetry")
 
 
-def sentinel_settings(db_url: str, slug: str, tmp_path: Path, hook: str | None) -> Settings:
+def sentinel_settings(db_url: str, slug: str, tmp_path: Path, hook: str | None,
+                      smtp_port: int | None = None) -> Settings:  # fmt: skip
     return Settings(
         database_url=SecretStr(db_url),
         tenant=slug,
         data_dir=tmp_path / "data",
         webhook_url=SecretStr(hook) if hook else None,
         webhook_format="generic",
+        smtp_host="127.0.0.1" if smtp_port else None,
+        smtp_port=smtp_port or 587,
+        smtp_security="none",
+        smtp_to="oncall@example.com" if smtp_port else None,
     )
 
 
@@ -112,8 +118,9 @@ def test_s01_worker_investigates_reports_and_notifies(
     target = load_target_config(Path("demo/app/sentinel.yaml"))
     repository = RepositoryConfig(name="shop-api", url=str(ws.repo))
     target = target.model_copy(update={"repository": repository})
-    cfg = sentinel_settings(db_url, slug, tmp_path, webhook)
-    run_worker(cfg, target, threading.Event(), once=True, poll_s=0.1)
+    with smtp_server() as (smtp_port, mailbox):
+        cfg = sentinel_settings(db_url, slug, tmp_path, webhook, smtp_port)
+        run_worker(cfg, target, threading.Event(), once=True, poll_s=0.1)
 
     with psycopg.connect(db_url) as conn:
         conn.execute("SET ROLE r_readonly")
@@ -146,6 +153,17 @@ def test_s01_worker_investigates_reports_and_notifies(
     assert {m["type"] for m in mine} == {"incident.created", "investigation.completed"}
     done = next(m for m in mine if m["type"] == "investigation.completed")
     assert done["data"]["top_location"] in expected
+
+    # Email: an incident notice, then the full report (text + HTML) with evidence.
+    subjects = [" ".join(str(m["Subject"]).split()) for m in mailbox.messages]
+    assert any(s.startswith(f"[Sentinel] {incident['id']} sev") for s in subjects)
+    report_mail = next(m for m in mailbox.messages if "report:" in str(m["Subject"]))
+    html = report_mail.get_body(("html",))
+    assert html is not None
+    body = html.get_content()
+    assert "Root cause" in body
+    assert "normalize_customer_note" in body
+    assert "<table>" in body  # the evidence index
 
     monkeypatch.setenv("SENTINELAI_DATABASE_URL", db_url)
     monkeypatch.setenv("SENTINELAI_TENANT", slug)

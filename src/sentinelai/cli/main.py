@@ -19,7 +19,16 @@ from sentinelai.cli import doctor as doctor_checks
 from sentinelai.cli.code import code_app
 from sentinelai.cli.db import audit_app, db_app
 from sentinelai.cli.investigate import investigate_cmd, notify_test_cmd, report_cmd, worker_cmd
-from sentinelai.cli.setup import deploy_app, init_cmd, send_deploy_cmd
+from sentinelai.cli.setup import (
+    backup_cmd,
+    deploy_app,
+    down_cmd,
+    init_cmd,
+    send_deploy_cmd,
+    ship_cmd,
+    status_cmd,
+    up_cmd,
+)
 from sentinelai.cli.telemetry import detect_app, incidents_app, ingest_app, serve_app
 from sentinelai.config.providers import RegistryError
 from sentinelai.config.settings import Settings
@@ -46,11 +55,16 @@ app.add_typer(serve_app, name="serve")
 app.add_typer(code_app, name="code")
 app.add_typer(deploy_app, name="deploy")
 app.command("init")(init_cmd)
+app.command("up")(up_cmd)
+app.command("ship")(ship_cmd)
 app.command("send-deploy")(send_deploy_cmd)
 app.command("investigate")(investigate_cmd)
 app.command("report")(report_cmd)
 app.command("worker")(worker_cmd)
 app.command("notify-test")(notify_test_cmd)
+app.command("status")(status_cmd)
+app.command("down")(down_cmd)
+app.command("backup")(backup_cmd)
 
 console = Console(highlight=False)
 err_console = Console(stderr=True, highlight=False)

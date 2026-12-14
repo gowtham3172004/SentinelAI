@@ -54,26 +54,49 @@ def load_facts(conn: psycopg.Connection, incident_id: UUID) -> IncidentFacts | N
         "SELECT i.public_id, s.name, i.title, i.severity::text, i.routes, i.first_seen, "
         "i.detected_at, i.class_prior::text, i.class_prior_rule, i.class_prior_reasons, "
         "i.code_patch_candidate, i.service_id FROM incidents i "
-        "JOIN services s ON s.id = i.service_id WHERE i.id = %s", (incident_id,),
-    ).fetchone()  # fmt: skip
+        "JOIN services s ON s.id = i.service_id WHERE i.id = %s",
+        (incident_id,),
+    ).fetchone()
     if row is None:
         return None
-    (public_id, service, title, severity, routes, first_seen, detected_at, prior, rule,
-     reasons, candidate, service_id) = row  # fmt: skip
+    (
+        public_id,
+        service,
+        title,
+        severity,
+        routes,
+        first_seen,
+        detected_at,
+        prior,
+        rule,
+        reasons,
+        candidate,
+        service_id,
+    ) = row
     code = load_incident_code(conn, public_id)
     releases = [
-        ReleaseFact(kind, version, at, (details or {}).get("git_sha"),
-                    tuple((details or {}).get("changed_keys") or ()))
+        ReleaseFact(
+            kind,
+            version,
+            at,
+            (details or {}).get("git_sha"),
+            tuple((details or {}).get("changed_keys") or ()),
+        )
         for kind, version, at, details in conn.execute(
             "SELECT kind, version, occurred_at, details FROM release_events "
             "WHERE service_id = %s AND occurred_at BETWEEN %s - %s::interval AND %s "
-            "ORDER BY occurred_at", (service_id, first_seen, RELEASE_WINDOW, detected_at),
+            "ORDER BY occurred_at",
+            (service_id, first_seen, RELEASE_WINDOW, detected_at),
         ).fetchall()
-    ]  # fmt: skip
-    signals = [SignalFact(*r) for r in conn.execute(
-        "SELECT kind, key, fired_at, observed, baseline FROM incident_signals "
-        "WHERE incident_id = %s ORDER BY fired_at LIMIT 20", (incident_id,),
-    ).fetchall()]  # fmt: skip
+    ]
+    signals = [
+        SignalFact(*r)
+        for r in conn.execute(
+            "SELECT kind, key, fired_at, observed, baseline FROM incident_signals "
+            "WHERE incident_id = %s ORDER BY fired_at LIMIT 20",
+            (incident_id,),
+        ).fetchall()
+    ]
     fingerprints = [
         FingerprintFact(fp, et, msg, int(n), first, bool(lib), _stack(frames))
         for fp, et, msg, n, first, lib, frames in conn.execute(
@@ -85,27 +108,38 @@ def load_facts(conn: psycopg.Connection, incident_id: UUID) -> IncidentFacts | N
             "AND f.service_id = %s WHERE i.incident_id = %s ORDER BY f.occurrences DESC LIMIT 10",
             (service_id, incident_id),
         ).fetchall()
-    ]  # fmt: skip
+    ]
 
     def fact(r: Any, kind: str = "deploy") -> ReleaseFact | None:
         return ReleaseFact(kind, r.version, r.occurred_at, r.git_sha) if r else None
 
     suspected = fact(code.deployed) if code and code.suspected else None
     return IncidentFacts(
-        incident_id=str(incident_id), public_id=public_id, service=service, title=title,
-        severity=severity, routes=tuple(routes or ()), first_seen=first_seen,
-        detected_at=detected_at, class_prior=IncidentClass(prior), prior_rule=rule or "",
-        prior_reasons=tuple(str(r) for r in (reasons or [])), code_patch_candidate=candidate,
+        incident_id=str(incident_id),
+        public_id=public_id,
+        service=service,
+        title=title,
+        severity=severity,
+        routes=tuple(routes or ()),
+        first_seen=first_seen,
+        detected_at=detected_at,
+        class_prior=IncidentClass(prior),
+        prior_rule=rule or "",
+        prior_reasons=tuple(str(r) for r in (reasons or [])),
+        code_patch_candidate=candidate,
         suspected_release=suspected,
         previous_release=fact(code.previous) if code and suspected else None,
-        releases=tuple(releases), signals=tuple(signals), fingerprints=tuple(fingerprints),
+        releases=tuple(releases),
+        signals=tuple(signals),
+        fingerprints=tuple(fingerprints),
         frames=code.fingerprints if code else (),
-    )  # fmt: skip
+    )
 
 
 def status_of(conn: psycopg.Connection, incident_id: UUID) -> str:
-    row = conn.execute("SELECT status::text FROM incidents WHERE id = %s",
-                       (incident_id,)).fetchone()  # fmt: skip
+    row = conn.execute(
+        "SELECT status::text FROM incidents WHERE id = %s", (incident_id,)
+    ).fetchone()
     return str(row[0]) if row else ""
 
 
@@ -119,12 +153,21 @@ def advance(conn: psycopg.Connection, incident_id: UUID, to: str, reason: str) -
     if current not in path or path.index(current) >= path.index(to):
         return  # resolved, suppressed or already further along: leave it
     for step in path[path.index(current) + 1 : path.index(to) + 1]:
-        conn.execute("SELECT incident_transition(%s, %s::incident_status, %s)",
-                     (incident_id, step, reason))  # fmt: skip
+        conn.execute(
+            "SELECT incident_transition(%s, %s::incident_status, %s)", (incident_id, step, reason)
+        )
 
 
-def start(conn: psycopg.Connection, tenant: UUID, incident_id: UUID, bundle: EvidenceBundle,
-          *, mode: str, provider: str | None, model: str | None) -> UUID:  # fmt: skip
+def start(
+    conn: psycopg.Connection,
+    tenant: UUID,
+    incident_id: UUID,
+    bundle: EvidenceBundle,
+    *,
+    mode: str,
+    provider: str | None,
+    model: str | None,
+) -> UUID:
     row = conn.execute(
         "INSERT INTO investigations (tenant_id, incident_id, mode, provider, model, bundle, "
         "bundle_sha256) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
@@ -134,43 +177,99 @@ def start(conn: psycopg.Connection, tenant: UUID, incident_id: UUID, bundle: Evi
     return UUID(str(row[0]))
 
 
-def finish(conn: psycopg.Connection, tenant: UUID, investigation: UUID, incident_id: UUID,
-           *, report: FinalReport, usage: dict[str, int]) -> None:  # fmt: skip
+def finish(
+    conn: psycopg.Connection,
+    tenant: UUID,
+    investigation: UUID,
+    incident_id: UUID,
+    *,
+    report: FinalReport,
+    usage: dict[str, int],
+    severity: str | None = None,
+) -> None:
     conn.execute(
         "UPDATE investigations SET status = 'completed', outcome = %s, mode = %s, report = %s, "
         "report_md = %s, usage = %s, finished_at = now() WHERE id = %s",
-        (report.outcome, report.mode, Jsonb(report.to_json()), render_markdown(report),
-         Jsonb(usage), investigation),
-    )  # fmt: skip
-    summary = {"public_id": report.incident, "outcome": report.outcome,
-               "incident_class": report.incident_class, "mode": report.mode,
-               "bundle_sha256": report.bundle_sha256}  # fmt: skip
+        (
+            report.outcome,
+            report.mode,
+            Jsonb(report.to_json()),
+            render_markdown(report),
+            Jsonb(usage),
+            investigation,
+        ),
+    )
+    summary = {
+        "public_id": report.incident,
+        "outcome": report.outcome,
+        "incident_class": report.incident_class,
+        "mode": report.mode,
+        "bundle_sha256": report.bundle_sha256,
+    }
     conn.execute(
         "SELECT audit_append('service', 'sentinel-orchestrator', 'investigation.completed', "
-        "'incident', %s, %s)", (report.incident, Jsonb(summary)),
-    )  # fmt: skip
-    queue.emit(conn, "investigation.completed", "incident", str(incident_id),
-               {**summary, "investigation_id": str(investigation), "title": report.title,
-                "summary": report.summary, "recommended_action": report.recommended_action,
-                "code_patch_appropriate": report.code_patch_appropriate,
-                "top_location": report.candidates[0].location if report.candidates else None},
-               tenant_id=tenant)  # fmt: skip
+        "'incident', %s, %s)",
+        (report.incident, Jsonb(summary)),
+    )
+    queue.emit(
+        conn,
+        "investigation.completed",
+        "incident",
+        str(incident_id),
+        {
+            **summary,
+            "investigation_id": str(investigation),
+            "title": report.title,
+            "summary": report.summary,
+            "recommended_action": report.recommended_action,
+            "code_patch_appropriate": report.code_patch_appropriate,
+            "top_location": report.candidates[0].location if report.candidates else None,
+            "severity": severity,
+            "fix_status": (report.fix or {}).get("status"),
+            "reproduced": (report.reproduction or {}).get("status") == "reproduced",
+        },
+        tenant_id=tenant,
+    )
 
 
 def mark_failed(conn: psycopg.Connection, investigation: UUID, error: str) -> None:
-    conn.execute("UPDATE investigations SET status = 'failed', error = %s, finished_at = now() "
-                 "WHERE id = %s", (error[:2000], investigation))  # fmt: skip
+    conn.execute(
+        "UPDATE investigations SET status = 'failed', error = %s, finished_at = now() "
+        "WHERE id = %s",
+        (error[:2000], investigation),
+    )
 
 
 def latest_report(conn: psycopg.Connection, incident_id: UUID) -> dict[str, Any] | None:
     row = conn.execute(
         "SELECT id, status, outcome, mode, provider, model, report, report_md, bundle_sha256, "
         "started_at, finished_at, error FROM investigations WHERE incident_id = %s "
-        "ORDER BY started_at DESC LIMIT 1", (incident_id,),
-    ).fetchone()  # fmt: skip
+        "ORDER BY started_at DESC LIMIT 1",
+        (incident_id,),
+    ).fetchone()
     if row is None:
         return None
-    keys = ("id", "status", "outcome", "mode", "provider", "model", "report", "report_md",
-            "bundle_sha256", "started_at", "finished_at", "error")  # fmt: skip
+    keys = (
+        "id",
+        "status",
+        "outcome",
+        "mode",
+        "provider",
+        "model",
+        "report",
+        "report_md",
+        "bundle_sha256",
+        "started_at",
+        "finished_at",
+        "error",
+    )
     record: dict[str, Any] = json.loads(json.dumps(dict(zip(keys, row, strict=True)), default=str))
     return record
+
+
+def report_markdown(conn: psycopg.Connection, investigation: UUID) -> str | None:
+    """Must run inside a tenant transaction."""
+    row = conn.execute(
+        "SELECT report_md FROM investigations WHERE id = %s", (investigation,)
+    ).fetchone()
+    return str(row[0]) if row and row[0] else None

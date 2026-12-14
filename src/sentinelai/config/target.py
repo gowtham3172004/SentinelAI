@@ -44,11 +44,62 @@ class RepositoryConfig(BaseModel):
     name: str | None = Field(default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
+PYTHON_SETUP = (
+    "set -e; pip install -q --no-cache-dir pytest; "
+    "if [ -f requirements.txt ]; then pip install -q --no-cache-dir -r requirements.txt; fi; "
+    "if [ -f pyproject.toml ] || [ -f setup.py ]; then "
+    "pip install -q --no-cache-dir -e . || true; fi"
+)
+SANDBOX_DEFAULTS: dict[str, dict[str, str]] = {
+    "python": {"image": "python:3.12-slim", "setup": PYTHON_SETUP,
+               "test_command": "python -m pytest -x -q -p no:cacheprovider {test}"},
+    "javascript": {"image": "node:22-slim", "setup": "npm ci --no-audit --no-fund || npm install",
+                   "test_command": "npx --no-install jest {test}"},
+}  # fmt: skip
+
+
+class SandboxConfig(BaseModel):
+    """``sandbox:``: reproduce failures and verify suggested fixes in an isolated container."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    image: str | None = None  # default by language (python:3.12-slim, node:22-slim)
+    setup: str | None = None  # install dependencies (runs once per revision, with network)
+    test_command: str | None = None  # runs one test; {test} is replaced by its path
+    regression_command: str | None = None  # optional: your whole suite, run after a fix
+    timeout_s: int = Field(default=300, ge=10, le=3600)
+
+    def resolved(self, language: str) -> dict[str, str] | None:
+        """Image, setup and test command, filled in from language defaults; None if unknown."""
+        base = SANDBOX_DEFAULTS.get(language, {})
+        values = {
+            "image": self.image or base.get("image"),
+            "setup": self.setup or base.get("setup"),
+            "test_command": self.test_command or base.get("test_command"),
+        }
+        if not all(values.values()):
+            return None
+        return {k: str(v) for k, v in values.items()}
+
+
+class ScopePolicy(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    max_files_changed: int = Field(default=3, ge=1, le=20)
+    max_changed_lines: int = Field(default=60, ge=1, le=1000)
+
+
 class TargetConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     service: str | None = None
+    language: str = "python"
     repository: RepositoryConfig = Field(default_factory=RepositoryConfig)
+    sandbox: SandboxConfig = Field(default_factory=SandboxConfig)
+    tests_root: str = "tests/"
+    scope_policy: ScopePolicy = Field(default_factory=ScopePolicy)
+    sensitive_modules: list[str] = Field(default_factory=list)  # never edited by a suggested fix
     source_roots: list[str] = Field(default_factory=list)
     endpoints: list[Endpoint] = Field(default_factory=list)
     telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)

@@ -19,13 +19,13 @@ from sentinelai.domain.llm import (
     Usage,
 )
 from sentinelai.services.codeintel import CodeIntel
+from sentinelai.services.graph import investigate
 from sentinelai.services.investigation import (
     FingerprintFact,
     IncidentFacts,
     ModelChoice,
     ReleaseFact,
     SignalFact,
-    investigate,
     render_prompt,
 )
 from tests.codeintel_repo import Repo, build
