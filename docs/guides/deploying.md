@@ -24,17 +24,15 @@ This guide runs Sentinel on one Linux host with Docker Compose, using the image 
 - Your project's `sentinel.yaml` ([connecting-your-project.md §2](connecting-your-project.md#2-describe-your-project-sentinelyaml)).
 - Windows and macOS hosts work for evaluation through Docker Desktop or WSL2.
 
-## 1. Get the bundle and configure it
+## 1. Configure
+
+On the server (or your laptop), with the CLI installed (`uv tool install git+https://github.com/gowtham3172004/SentinelAI`), run this in a folder that has your project's `sentinel.yaml`:
 
 ```sh
-git clone https://github.com/gowtham3172004/SentinelAI.git
-cd SentinelAI
-git checkout v0.2.0                     # the release you deploy
-uv tool install .                       # the `sentinelai` CLI (or: uv run sentinelai ...)
-sentinelai deploy init --target-config /path/to/your-project/sentinel.yaml
+sentinelai deploy init        # writes sentinel-deploy/: compose.yaml, .env, .gitignore
 ```
 
-`deploy init` writes `deploy/.env` (git-ignored, mode 600) with a fresh random value for every secret:
+`.env` is private (mode 600, git-ignored) and gets a fresh random value for every secret:
 
 | Variable | What it is |
 |---|---|
@@ -42,21 +40,24 @@ sentinelai deploy init --target-config /path/to/your-project/sentinel.yaml
 | `SENTINELAI_TARGET_CONFIG` | Absolute path to your `sentinel.yaml` |
 | `SENTINELAI_ADMIN_DB_PASSWORD` | Database administrator, used only by `setup` and `backup` |
 | `SENTINELAI_TELEMETRY_DB_PASSWORD`, `SENTINELAI_WORKER_DB_PASSWORD` | The services' logins |
-| `SENTINELAI_INGEST_TOKEN` | Bearer token your log shippers send |
+| `SENTINELAI_INGEST_TOKEN` | Bearer token for log shippers (`sentinelai ship` reads it from here) |
 | `SENTINELAI_RELEASE_WEBHOOK_SECRET` | HMAC key CI signs deploy events with (`sentinelai send-deploy`) |
-| `SENTINELAI_WEBHOOK_URL` (optional) | Slack, Discord or HTTPS endpoint for notifications |
-| `SENTINELAI_LLM_PROVIDER`, `SENTINELAI_LLM_MODEL` + key (optional) | AI-written reports (section 5) |
+| `SENTINELAI_LLM_*` + key (optional) | AI root cause, reproduction and suggested fix (section 5) |
+| `SENTINELAI_SMTP_*` (optional) | Email reports (section 5) |
+| `SENTINELAI_WEBHOOK_URL` (optional) | Slack, Discord or HTTPS notifications |
 | `SENTINELAI_GIT_TOKEN` (optional) | Read-only token for a private repository |
 
-To fill it in by hand instead, copy `deploy/.env.example`.
+To fill it in by hand instead, copy `deploy/.env.example` from this repository.
 
 ## 2. Start it
 
 ```sh
-docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --wait
-docker compose -f deploy/compose.yaml --env-file deploy/.env ps
+sentinelai up                 # docker compose up -d --wait, with the files above
+sentinelai status             # services and health
 curl -fsS http://127.0.0.1:8090/healthz      # {"status":"ok","version":"0.2.0"}
 ```
+
+Prefer plain Docker Compose? `docker compose -f sentinel-deploy/compose.yaml --env-file sentinel-deploy/.env up -d --wait` does the same.
 
 ## 3. Expose ingestion safely
 
@@ -81,14 +82,14 @@ Then follow [connecting-your-project.md](connecting-your-project.md) §3–§4 w
 **See incidents.** The CLI is in the image:
 
 ```sh
-docker compose -f deploy/compose.yaml --env-file deploy/.env exec worker sentinelai incidents list
-docker compose -f deploy/compose.yaml --env-file deploy/.env exec worker sentinelai report INC-1000
+sentinelai incidents list
+sentinelai report INC-1000
 ```
 
 **Back up.** Run this daily from cron, then copy `deploy/backups/` off the host:
 
 ```sh
-docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm backup
+sentinelai backup
 ```
 
 Dumps contain your telemetry. Store them encrypted and with the same access controls as production logs.
@@ -96,7 +97,7 @@ Dumps contain your telemetry. Store them encrypted and with the same access cont
 **Restore** into a fresh deployment of the same release. Dumps keep object owners, and the database roles are cluster-wide (not in the dump), so `setup` must create them before the restore:
 
 ```sh
-DC="docker compose -f deploy/compose.yaml --env-file deploy/.env"
+DC="docker compose -f sentinel-deploy/compose.yaml --env-file sentinel-deploy/.env"
 $DC up -d --wait postgres
 $DC run --rm setup                       # creates roles, schema and the service login
 $DC exec -T postgres pg_restore -U postgres -d sentinel --clean --if-exists --single-transaction \
@@ -109,16 +110,16 @@ This procedure is tested end to end: back up, destroy the volume, restore, then 
 **Verify integrity.** The audit log is hash-chained per tenant:
 
 ```sh
-docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm --entrypoint sh setup -c 'sentinelai audit verify'
+docker compose -f sentinel-deploy/compose.yaml --env-file sentinel-deploy/.env run --rm --entrypoint sh setup -c 'sentinelai audit verify'
 ```
 
 **Upgrade.** Back up first, then:
 
 ```sh
 git fetch --tags && git checkout vX.Y.Z      # bundle changes travel with the release
-# set SENTINELAI_VERSION=X.Y.Z in deploy/.env
-docker compose -f deploy/compose.yaml --env-file deploy/.env pull
-docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --wait
+# set SENTINELAI_VERSION=X.Y.Z in sentinel-deploy/.env
+docker compose -f sentinel-deploy/compose.yaml --env-file sentinel-deploy/.env pull
+sentinelai up
 ```
 
 `setup` runs first and applies any new migrations; `ingest` and `detect` start only after it succeeds. Each release's notes say whether a migration is irreversible.
@@ -131,7 +132,7 @@ The worker investigates every new incident:
 - **Without a model,** the report is deterministic and no data leaves the host.
 - **With a model,** Sentinel sends it the frozen evidence bundle: redacted log excerpts, stack traces, timeline, release information and code excerpts from your repository. Citations are checked before a report is accepted.
 
-Choose a provider in `deploy/.env`, then `up -d` again:
+Choose a provider in `sentinel-deploy/.env`, then run `sentinelai up` again:
 
 | Provider | `SENTINELAI_LLM_PROVIDER` | Key variable | Adapter |
 |---|---|---|---|
@@ -145,10 +146,25 @@ Before sending real data to a provider, review its data-handling terms. `SENTINE
 
 **Code.** If `sentinel.yaml` has `repository.url`, the worker keeps a read-only mirror of the repository, refreshed before each investigation. For a private https repository, set `SENTINELAI_GIT_TOKEN` to a read-only token. For SSH URLs, mount a deploy key into the worker yourself.
 
+**Email.** Set the SMTP settings in `sentinel-deploy/.env`:
+
+```sh
+SENTINELAI_SMTP_HOST=smtp.gmail.com          # Microsoft 365: smtp.office365.com
+SENTINELAI_SMTP_PORT=587                     # 465 with SENTINELAI_SMTP_SECURITY=ssl
+SENTINELAI_SMTP_USERNAME=alerts@example.com
+SENTINELAI_SMTP_PASSWORD=...                 # an app password, not your login password
+SENTINELAI_SMTP_FROM=Sentinel AI <alerts@example.com>
+SENTINELAI_SMTP_TO=oncall@example.com, lead@example.com
+```
+
+Each new incident sends a short notice. When the investigation finishes, a full report follows: summary, root cause, relevant code, hypotheses with evidence, reproduction and the suggested fix with its verification status. Every mail has HTML and plain-text parts.
+
+**Sandbox.** To reproduce failures and verify fixes before you see them, read [sandbox.md](sandbox.md).
+
 **Notifications.** Set `SENTINELAI_WEBHOOK_URL`. Slack and Discord URLs get chat messages; any other HTTPS URL gets JSON signed with `SENTINELAI_WEBHOOK_SECRET`, if set. To check:
 
 ```sh
-docker compose -f deploy/compose.yaml --env-file deploy/.env exec worker sentinelai notify-test
+sentinelai notify-test
 ```
 
 ## Troubleshooting
@@ -159,6 +175,7 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env exec worker sentine
 | `ingest` unhealthy, `unknown tenant` in its logs | `SENTINELAI_TENANT` names a tenant that does not exist; the default tenant is `default` |
 | Shippers get `401` | Wrong bearer token, or the reverse proxy strips the `Authorization` header |
 | Release events get `401 stale or future timestamp` | CI clock skew above 5 minutes; sync time (NTP) |
-| `set SENTINELAI_... in deploy/.env` when starting | A required value is empty in `deploy/.env` (`sentinelai deploy init` fills them all) |
+| `set SENTINELAI_... in .env` when starting | A required value is empty in `sentinel-deploy/.env` (`sentinelai deploy init` fills them all) |
+| `manifest unknown` / pull denied for the image | The release image is not published yet: build it once, `docker build -t ghcr.io/gowtham3172004/sentinelai:0.2.0 https://github.com/gowtham3172004/SentinelAI.git#main` |
 | Reports say "no repository configured" | Add `repository.url` to `sentinel.yaml` |
 | Reports say "model unavailable" | Wrong key or model name: check with `sentinelai providers probe <provider> -m <model>` |
