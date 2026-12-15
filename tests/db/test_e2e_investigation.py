@@ -219,6 +219,9 @@ def test_s33_outage_report_recommends_no_code_change(
 
     again = runner.invoke(app, ["investigate", incident["id"]])  # re-run: a new report
     assert again.exit_code == 0, again.output
+    replayed = runner.invoke(app, ["replay", incident["id"]])  # AT-WF-06, from the transcript
+    assert replayed.exit_code == 0, replayed.output
+    assert "identical" in replayed.output
     idle = runner.invoke(app, ["worker", "--once"])
     assert idle.exit_code == 0, idle.output
     assert "worker stopped" in idle.output

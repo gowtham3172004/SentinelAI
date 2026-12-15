@@ -74,6 +74,21 @@ Other guarantees:
 
 **Know the trade-off.** Giving a container access to the Docker daemon (option A) is equivalent to root on that host. Use option A on your own machine or a dedicated server, and option B where Sentinel shares a host with other systems.
 
+## What has been tested
+
+Tests in `tests/sandbox` run against a real Docker daemon. Each run starts clean, and setup is cached per revision. They check:
+
+| Check | How it is tested | Result |
+|---|---|---|
+| A failing reproduction fails, and the fixed code passes | A real `python:3.12-slim` container | pass |
+| **No network** during test runs | Opening a TCP connection to 1.1.1.1 fails | pass |
+| **No Linux capabilities** | `CapEff` in `/proc/self/status` is all zeros | pass |
+| A runaway test is **killed at the timeout** | `sleep 60` with a 5 s limit | pass |
+| **Separate Docker host** (option B) | The same suite against a different daemon over TCP; the images exist only there | pass |
+| **gVisor** (`runsc`) | The same suite with `--runtime runsc`; the kernel inside reports gVisor | see the latest results in the progress log |
+
+These protections cover **running tests**. They do not cover the **setup** step, which installs your dependencies with network access. Setup runs your project's install scripts (`pip install`, `npm ci`), as your own CI does, so only enable the sandbox for repositories you trust as much as your CI. For untrusted code, use option B with gVisor on a throwaway VM.
+
 ## Troubleshooting
 
 | Report says | Meaning and fix |

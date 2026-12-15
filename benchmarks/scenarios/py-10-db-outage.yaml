@@ -1,0 +1,47 @@
+id: PY-10
+title: Database unreachable (connection refused)
+language: python
+category: infrastructure
+truth_class: infrastructure
+acceptable_classes: [infrastructure, external_dependency]
+root_cause: The database at 127.0.0.1:5432 refuses connections; the code and configuration did not change.
+service: orders
+source_roots: [app/]
+latent: true
+files:
+  app/__init__.py: ""
+  app/db.py: |
+    import socket
+
+    DB_ADDRESS = ("127.0.0.1", 5432)
+
+
+    def connect():
+        return socket.create_connection(DB_ADDRESS, timeout=2)
+
+
+    def fetch_order(order_id):
+        with connect() as conn:
+            conn.sendall(f"SELECT {order_id}".encode())
+            return conn.recv(1024)
+  app/traffic.py: |
+    import logging
+    import sys
+
+    from app.db import fetch_order
+
+    logging.basicConfig(stream=sys.stdout, level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    log = logging.getLogger("orders")
+    for order_id in range(1, 16):
+        try:
+            fetch_order(order_id)
+            log.info("GET /orders/%s 200", order_id)
+        except Exception:
+            log.exception("GET /orders/{id} 503")
+trigger: python -m app.traffic
+sandbox:
+  image: python:3.12-slim
+  setup: pip install -q --no-cache-dir pytest
+  test_command: python -m pytest -x -q -p no:cacheprovider {test}
+  tests_root: tests/

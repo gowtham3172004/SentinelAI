@@ -8,7 +8,7 @@ import pytest
 from sentinelai.adapters.db import migrate
 from tests.db.conftest import temporary_database
 
-HEAD = "0003"
+HEAD = "0004"
 TELEMETRY_TABLES = {
     "ingest_sources", "ingest_batches", "dead_letters", "log_events", "request_windows",
     "exception_windows", "fingerprints", "incidents", "incident_signals",
@@ -111,3 +111,7 @@ def test_each_revision_steps_up_and_down_cleanly(admin_base_url: str) -> None:
         assert "investigations" in _public_objects(url)["tables"]
         migrate.downgrade(url, "0002")
         assert _public_objects(url) == at_0002  # 0003's downgrade removes only its own table
+        migrate.upgrade(url, "0004")
+        migrate.downgrade(url, "0003")
+        migrate.upgrade(url, "0004")
+        assert migrate.current_revision(url) == "0004"

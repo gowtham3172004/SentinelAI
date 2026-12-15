@@ -149,6 +149,8 @@ _JVM_FRAME = re.compile(r"^\s*at (?P<fn>[\w$.<>]+)\((?P<file>[^:)]+)(?::(?P<line
 _JS_FRAME = re.compile(
     r"^\s*at (?:(?P<fn>[^\s(]+) \()?(?P<path>[^():]+(?::[^():]+)?):(?P<line>\d+):\d+\)?", re.M
 )
+_GO_FRAME = re.compile(r"^(?P<fn>[\w./*()\-]+)\(.*\)\n\t(?P<path>[^\s:]+\.go):(?P<line>\d+)", re.M)
+_GO_RUNTIME = ("/usr/local/go/", "runtime/", "/go/pkg/mod/")
 _LIBRARY_MARKERS = (
     "site-packages/", "dist-packages/", "/lib/python", "node_modules/", "/.venv/", "/venv/",
     "<frozen ", "node:internal", "node:",
@@ -204,6 +206,19 @@ def parse_stack(
             frames.append(Frame(path, qualified.rsplit(".", 1)[-1], line,
                                 not library and classify_in_app(path, source_roots)))  # fmt: skip
         return frames
+    if (
+        "goroutine " in text
+    ):  # Go: "pkg.Func(...)" then "\t/path/file.go:LINE +0x..", innermost first
+        go = list(_GO_FRAME.finditer(text))
+        for match in reversed(go):
+            # "example.com/shop/orders.(*Service).Create" -> "Create"
+            function = match["fn"].rsplit("/", 1)[-1].split(".")[-1].strip("()*")
+            path = _relative(match["path"], app_roots)
+            frames.append(Frame(path, function, int(match["line"]),
+                                not path.startswith(_GO_RUNTIME) and
+                                classify_in_app(path, source_roots)))  # fmt: skip
+        if frames:
+            return frames
     js = list(_JS_FRAME.finditer(text))
     for match in reversed(js):  # V8 also lists innermost first
         path = _relative(match["path"], app_roots)

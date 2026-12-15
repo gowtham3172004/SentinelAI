@@ -1,0 +1,107 @@
+id: GO-05
+title: Preview length no longer clamped to the text length
+language: go
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: Preview() slices text[:40] without checking the length, so short reviews panic.
+locations:
+  - {path: reviews/preview.go, symbol: Preview}
+service: reviews
+source_roots: [reviews/, cmd/]
+files:
+  go.mod: |
+    module example.com/shop
+
+    go 1.22
+  reviews/preview.go: |
+    package reviews
+
+    const previewLen = 40
+
+    // Preview returns at most previewLen bytes of a review.
+    func Preview(text string) string {
+    	if len(text) <= previewLen {
+    		return text
+    	}
+    	return text[:previewLen]
+    }
+  cmd/traffic/main.go: |
+    package main
+
+    import (
+    	"fmt"
+    	"runtime/debug"
+    	"strings"
+    	"time"
+
+    	"example.com/shop/reviews"
+    )
+
+    func handle(text string) {
+    	defer func() {
+    		if r := recover(); r != nil {
+    			fmt.Printf("%s ERROR GET /reviews 500\n", time.Now().UTC().Format(time.RFC3339))
+    			stack := string(debug.Stack())
+    			if i := strings.Index(stack, "\npanic("); i >= 0 {
+    				rest := stack[i+1:]
+    				for n := 0; n < 2; n++ {
+    					if j := strings.Index(rest, "\n"); j >= 0 {
+    						rest = rest[j+1:]
+    					}
+    				}
+    				stack = "goroutine 1 [running]:\n" + rest
+    			}
+    			fmt.Printf("panic: %v\n\n%s\n", r, stack)
+    		}
+    	}()
+    	reviews.Preview(text)
+    	fmt.Printf("%s INFO GET /reviews 200\n", time.Now().UTC().Format(time.RFC3339))
+    }
+
+    func main() {
+    	texts := []string{strings.Repeat("great mug ", 8), "ok", strings.Repeat("nice ", 20), "meh"}
+    	for i := 0; i < 12; i++ {
+    		handle(texts[i%len(texts)])
+    	}
+    }
+fault:
+  - path: reviews/preview.go
+    search: |
+        	if len(text) <= previewLen {
+        		return text
+        	}
+        	return text[:previewLen]
+    replace: |
+        	return text[:previewLen]
+reference_fix:
+  - path: reviews/preview.go
+    search: |
+        	return text[:previewLen]
+    replace: |
+        	if len(text) <= previewLen {
+        		return text
+        	}
+        	return text[:previewLen]
+trigger: go run ./cmd/traffic
+sandbox:
+  image: golang:1.23
+  setup: go build ./... && go vet ./...
+  test_command: go test ./reviews/
+  tests_root: reviews/
+hidden_test:
+  path: reviews/hidden_go05_test.go
+  command: go test ./reviews/ -run Hidden
+  code: |
+    package reviews
+
+    import (
+    	"strings"
+    	"testing"
+    )
+
+    func TestHiddenPreview(t *testing.T) {
+    	if Preview("ok") != "ok" || len(Preview(strings.Repeat("x", 100))) != 40 {
+    		t.Fatal("wrong preview")
+    	}
+    }

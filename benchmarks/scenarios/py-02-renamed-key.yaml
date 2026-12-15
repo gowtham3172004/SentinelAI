@@ -1,0 +1,66 @@
+id: PY-02
+title: Catalog field renamed, pricing still reads the old key
+language: python
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: line_total() reads product["price_cents"] but the catalog now returns "unit_price_cents".
+locations:
+  - {path: app/pricing.py, symbol: line_total}
+  - {path: app/catalog.py, symbol: get_product}
+service: pricing
+source_roots: [app/]
+files:
+  app/__init__.py: ""
+  app/catalog.py: |
+    _PRODUCTS = {"mug": 1250, "tee": 2000, "cap": 1500}
+
+
+    def get_product(sku):
+        return {"sku": sku, "price_cents": _PRODUCTS[sku]}
+  app/pricing.py: |
+    from app.catalog import get_product
+
+
+    def line_total(sku, quantity):
+        product = get_product(sku)
+        return product["price_cents"] * quantity
+  app/traffic.py: |
+    import logging
+    import sys
+
+    from app.pricing import line_total
+
+    logging.basicConfig(stream=sys.stdout, level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    log = logging.getLogger("pricing")
+    for sku, qty in [("mug", 2), ("tee", 1), ("cap", 3)] * 5:
+        try:
+            line_total(sku, qty)
+            log.info("POST /cart/lines 201")
+        except Exception:
+            log.exception("POST /cart/lines 500")
+fault:
+  - path: app/catalog.py
+    search: 'return {"sku": sku, "price_cents": _PRODUCTS[sku]}'
+    replace: 'return {"sku": sku, "unit_price_cents": _PRODUCTS[sku]}'
+reference_fix:
+  - path: app/pricing.py
+    search: 'return product["price_cents"] * quantity'
+    replace: 'return product["unit_price_cents"] * quantity'
+trigger: python -m app.traffic
+sandbox:
+  image: python:3.12-slim
+  setup: pip install -q --no-cache-dir pytest
+  test_command: python -m pytest -x -q -p no:cacheprovider {test}
+  tests_root: tests/
+hidden_test:
+  path: tests/test_hidden_py02.py
+  command: python -m pytest -q -p no:cacheprovider tests/test_hidden_py02.py
+  code: |
+    from app.pricing import line_total
+
+
+    def test_line_total():
+        assert line_total("mug", 2) == 2500
+        assert line_total("cap", 1) == 1500

@@ -265,6 +265,10 @@ class FinalReport:
     # Sandbox reproduction and suggested fix (plain dicts; see domain.remediation).
     reproduction: dict[str, object] | None = None
     fix: dict[str, object] | None = None
+    # System prediction battery (03 §6.4) and each hypothesis's evidence level (03 §6.5).
+    battery: tuple[dict[str, str], ...] = ()
+    levels: dict[str, dict[str, object]] | None = None
+    evidence_level: str | None = None  # of the conclusion: hypothesis..supported..verified
 
     def to_json(self) -> dict[str, object]:
         return {
@@ -281,6 +285,8 @@ class FinalReport:
             "warnings": list(self.warnings), "bundle_sha256": self.bundle_sha256,
             "evidence": [{"id": i, "kind": k, "title": t} for i, k, t in self.evidence],
             "reproduction": self.reproduction, "fix": self.fix,
+            "battery": list(self.battery), "levels": self.levels,
+            "evidence_level": self.evidence_level,
         }  # fmt: skip
 
 
@@ -317,6 +323,7 @@ def render_markdown(report: FinalReport) -> str:
             lines.append(f"- **{h.key} [{h.verdict}]{mark}** {h.statement}  ")
             lines.append(f"  {h.incident_class.value} → {h.remediation.value}. {h.rationale}  ")
             lines.append(f"  Evidence: {cites}")
+    lines += _battery_lines(report)
     lines += _reproduction_lines(report.reproduction) + _fix_lines(report.fix)
     if report.warnings:
         lines += ["", "## Checks and caveats", ""] + [f"- {w}" for w in report.warnings]
@@ -380,4 +387,21 @@ def _fix_lines(fix: dict[str, object] | None) -> list[str]:
     if fix.get("output"):
         lines += ["", "Verification output (excerpt):", "", *_fence(str(fix["output"])[-2000:])]
     lines += ["", "Sentinel never changes your code. Apply the fix yourself after review."]
+    return lines
+
+
+def _battery_lines(report: FinalReport) -> list[str]:
+    if not report.battery:
+        return []
+    lines = ["", "## Hypothesis tests (system-evaluated)", ""]
+    if report.evidence_level:
+        lines.append(f"Evidence level of the conclusion: **{report.evidence_level}**.")
+        lines.append("")
+    lines += ["| Prediction | Result | Detail |", "|---|---|---|"]
+    lines += [f"| `{r['query']}` | {r['result']} | {r['detail']} |" for r in report.battery]
+    for key, level in (report.levels or {}).items():
+        refutations = level.get("refutations")
+        items = [str(r) for r in refutations] if isinstance(refutations, list) else []
+        suffix = f"; refuted by {'; '.join(items)}" if items else ""
+        lines.append(f"- **{key}** ({level.get('class')}): {level.get('level')}{suffix}")
     return lines

@@ -1,0 +1,62 @@
+id: JS-01
+title: Renamed property leaves a reader on the old name
+language: javascript
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: shippingLabel() still reads customer.address.city after the address moved to customer.shipping.
+locations:
+  - {path: src/labels.mjs, symbol: shippingLabel}
+service: shipping
+source_roots: [src/]
+files:
+  package.json: |
+    {"name": "shipping", "version": "1.0.0", "type": "module", "private": true}
+  src/customers.mjs: |
+    export function loadCustomer(id) {
+      return { id, name: `Customer ${id}`, address: { city: "Lisbon", zip: "1000-001" } };
+    }
+  src/labels.mjs: |
+    import { loadCustomer } from "./customers.mjs";
+
+    export function shippingLabel(id) {
+      const customer = loadCustomer(id);
+      return `${customer.name}, ${customer.address.zip} ${customer.address.city.toUpperCase()}`;
+    }
+  src/traffic.mjs: |
+    import { shippingLabel } from "./labels.mjs";
+
+    for (let i = 1; i <= 12; i++) {
+      try {
+        shippingLabel(i);
+        console.log(`${new Date().toISOString()} INFO GET /labels/${i} 200`);
+      } catch (err) {
+        console.log(`${new Date().toISOString()} ERROR GET /labels/:id 500`);
+        console.log(err.stack);
+      }
+    }
+fault:
+  - path: src/customers.mjs
+    search: 'address: { city: "Lisbon", zip: "1000-001" }'
+    replace: 'shipping: { city: "Lisbon", zip: "1000-001" }'
+reference_fix:
+  - path: src/labels.mjs
+    search: '${customer.address.zip} ${customer.address.city.toUpperCase()}'
+    replace: '${customer.shipping.zip} ${customer.shipping.city.toUpperCase()}'
+trigger: node src/traffic.mjs
+sandbox:
+  image: node:24-slim
+  setup: "true"
+  test_command: node --test {test}
+  tests_root: tests/
+hidden_test:
+  path: tests/hidden-js01.test.mjs
+  command: node --test tests/hidden-js01.test.mjs
+  code: |
+    import { test } from "node:test";
+    import assert from "node:assert/strict";
+    import { shippingLabel } from "../src/labels.mjs";
+
+    test("label uses the shipping address", () => {
+      assert.equal(shippingLabel(7), "Customer 7, 1000-001 LISBON");
+    });

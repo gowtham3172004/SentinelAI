@@ -1,0 +1,78 @@
+id: PY-01
+title: Refactor removes the None guard for an optional field
+language: python
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: normalize_note() no longer handles a missing note and calls .split() on None.
+locations:
+  - {path: app/orders.py, symbol: normalize_note}
+service: orders
+source_roots: [app/]
+files:
+  app/__init__.py: ""
+  app/orders.py: |
+    def normalize_note(note):
+        """Collapse whitespace. A missing note stays None."""
+        if note is None:
+            return None
+        return " ".join(note.split()) or None
+
+
+    def create_order(customer, items, note=None):
+        if not items:
+            raise ValueError("an order needs items")
+        return {"customer": customer, "items": items, "note": normalize_note(note)}
+  app/traffic.py: |
+    import logging
+    import sys
+
+    from app.orders import create_order
+
+    logging.basicConfig(stream=sys.stdout, level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    log = logging.getLogger("orders")
+    REQUESTS = [("c1", ["mug"], "gift wrap"), ("c2", ["tee"], None),
+                ("c3", ["cap"], "  leave   at door "), ("c4", ["mug"], None)] * 5
+    for customer, items, note in REQUESTS:
+        try:
+            create_order(customer, items, note)
+            log.info("POST /orders 201")
+        except Exception:
+            log.exception("POST /orders 500")
+fault:
+  - path: app/orders.py
+    search: |2
+          if note is None:
+              return None
+          return " ".join(note.split()) or None
+    replace: |2
+          return " ".join(note.strip().split()) or None
+reference_fix:
+  - path: app/orders.py
+    search: |2
+          return " ".join(note.strip().split()) or None
+    replace: |2
+          if note is None:
+              return None
+          return " ".join(note.split()) or None
+trigger: python -m app.traffic
+sandbox:
+  image: python:3.12-slim
+  setup: pip install -q --no-cache-dir pytest
+  test_command: python -m pytest -x -q -p no:cacheprovider {test}
+  tests_root: tests/
+hidden_test:
+  path: tests/test_hidden_py01.py
+  command: python -m pytest -q -p no:cacheprovider tests/test_hidden_py01.py
+  code: |
+    from app.orders import create_order, normalize_note
+
+
+    def test_missing_note_is_none():
+        assert create_order("c", ["x"])["note"] is None
+
+
+    def test_note_is_normalized():
+        assert normalize_note("  a   b ") == "a b"
+        assert normalize_note("   ") is None

@@ -167,11 +167,21 @@ def start(
     mode: str,
     provider: str | None,
     model: str | None,
+    transcript: dict[str, Any] | None = None,
 ) -> UUID:
     row = conn.execute(
         "INSERT INTO investigations (tenant_id, incident_id, mode, provider, model, bundle, "
-        "bundle_sha256) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
-        (tenant, incident_id, mode, provider, model, Jsonb(bundle.to_json()), bundle.sha256),
+        "bundle_sha256, transcript) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+        (
+            tenant,
+            incident_id,
+            mode,
+            provider,
+            model,
+            Jsonb(bundle.to_json()),
+            bundle.sha256,
+            Jsonb(transcript or {}),
+        ),
     ).fetchone()
     assert row is not None  # noqa: S101 - INSERT ... RETURNING always returns a row
     return UUID(str(row[0]))
@@ -273,3 +283,61 @@ def report_markdown(conn: psycopg.Connection, investigation: UUID) -> str | None
         "SELECT report_md FROM investigations WHERE id = %s", (investigation,)
     ).fetchone()
     return str(row[0]) if row and row[0] else None
+
+
+def record_interrupted(
+    conn: psycopg.Connection,
+    tenant: UUID,
+    incident_id: UUID,
+    *,
+    bundle: EvidenceBundle | None,
+    transcript: dict[str, Any],
+    mode: str,
+    provider: str | None,
+    model: str | None,
+    error: str,
+) -> UUID:
+    """Store a run that stopped part-way, so the retry can resume from its transcript."""
+    row = conn.execute(
+        "INSERT INTO investigations (tenant_id, incident_id, status, mode, provider, model, "
+        "bundle, bundle_sha256, transcript, error, finished_at) "
+        "VALUES (%s, %s, 'failed', %s, %s, %s, %s, %s, %s, %s, now()) RETURNING id",
+        (
+            tenant,
+            incident_id,
+            mode,
+            provider,
+            model,
+            Jsonb(bundle.to_json()) if bundle else None,
+            bundle.sha256 if bundle else None,
+            Jsonb(transcript),
+            error[:2000],
+        ),
+    ).fetchone()
+    assert row is not None  # noqa: S101 - INSERT ... RETURNING always returns a row
+    return UUID(str(row[0]))
+
+
+def resumable_transcript(conn: psycopg.Connection, incident_id: UUID) -> dict[str, Any] | None:
+    """The transcript of the latest run if it was interrupted (to resume from), else None."""
+    row = conn.execute(
+        "SELECT status, transcript FROM investigations WHERE incident_id = %s "
+        "ORDER BY started_at DESC LIMIT 1",
+        (incident_id,),
+    ).fetchone()
+    if row is None or row[0] != "failed" or not row[1]:
+        return None
+    transcript: dict[str, Any] = row[1]
+    return transcript
+
+
+def latest_completed(conn: psycopg.Connection, incident_id: UUID) -> dict[str, Any] | None:
+    row = conn.execute(
+        "SELECT id, provider, model, mode, report, transcript, bundle_sha256 FROM investigations "
+        "WHERE incident_id = %s AND status = 'completed' ORDER BY started_at DESC LIMIT 1",
+        (incident_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    keys = ("id", "provider", "model", "mode", "report", "transcript", "bundle_sha256")
+    return dict(zip(keys, row, strict=True))

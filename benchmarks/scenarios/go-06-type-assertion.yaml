@@ -1,0 +1,125 @@
+id: GO-06
+title: JSON numbers decoded as float64, code asserts string
+language: go
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: OrderID() asserts payload["id"].(string) but the producer now sends a JSON number (float64).
+locations:
+  - {path: events/events.go, symbol: OrderID}
+service: events
+source_roots: [events/, cmd/]
+files:
+  go.mod: |
+    module example.com/shop
+
+    go 1.22
+  events/events.go: |
+    package events
+
+    import (
+    	"encoding/json"
+    	"fmt"
+    )
+
+    // OrderID extracts the order id from an event payload, whether sent as text or number.
+    func OrderID(raw []byte) (string, error) {
+    	var payload map[string]any
+    	if err := json.Unmarshal(raw, &payload); err != nil {
+    		return "", err
+    	}
+    	switch v := payload["id"].(type) {
+    	case string:
+    		return v, nil
+    	case float64:
+    		return fmt.Sprintf("%.0f", v), nil
+    	default:
+    		return "", fmt.Errorf("event without id")
+    	}
+    }
+  cmd/traffic/main.go: |
+    package main
+
+    import (
+    	"fmt"
+    	"runtime/debug"
+    	"strings"
+    	"time"
+
+    	"example.com/shop/events"
+    )
+
+    func handle(raw string) {
+    	defer func() {
+    		if r := recover(); r != nil {
+    			fmt.Printf("%s ERROR POST /events 500\n", time.Now().UTC().Format(time.RFC3339))
+    			stack := string(debug.Stack())
+    			if i := strings.Index(stack, "\npanic("); i >= 0 {
+    				rest := stack[i+1:]
+    				for n := 0; n < 2; n++ {
+    					if j := strings.Index(rest, "\n"); j >= 0 {
+    						rest = rest[j+1:]
+    					}
+    				}
+    				stack = "goroutine 1 [running]:\n" + rest
+    			}
+    			fmt.Printf("panic: %v\n\n%s\n", r, stack)
+    		}
+    	}()
+    	events.OrderID([]byte(raw))
+    	fmt.Printf("%s INFO POST /events 202\n", time.Now().UTC().Format(time.RFC3339))
+    }
+
+    func main() {
+    	payloads := []string{`{"id": "A-1"}`, `{"id": 1042}`, `{"id": "A-2"}`}
+    	for i := 0; i < 12; i++ {
+    		handle(payloads[i%len(payloads)])
+    	}
+    }
+fault:
+  - path: events/events.go
+    search: |
+        	switch v := payload["id"].(type) {
+        	case string:
+        		return v, nil
+        	case float64:
+        		return fmt.Sprintf("%.0f", v), nil
+        	default:
+        		return "", fmt.Errorf("event without id")
+        	}
+    replace: |
+        	return fmt.Sprint(payload["id"].(string)), nil
+reference_fix:
+  - path: events/events.go
+    search: |
+        	return fmt.Sprint(payload["id"].(string)), nil
+    replace: |
+        	switch v := payload["id"].(type) {
+        	case string:
+        		return v, nil
+        	case float64:
+        		return fmt.Sprintf("%.0f", v), nil
+        	default:
+        		return "", fmt.Errorf("event without id")
+        	}
+trigger: go run ./cmd/traffic
+sandbox:
+  image: golang:1.23
+  setup: go build ./... && go vet ./...
+  test_command: go test ./events/
+  tests_root: events/
+hidden_test:
+  path: events/hidden_go06_test.go
+  command: go test ./events/ -run Hidden
+  code: |
+    package events
+
+    import "testing"
+
+    func TestHiddenOrderID(t *testing.T) {
+    	a, err1 := OrderID([]byte(`{"id": "A-1"}`))
+    	b, err2 := OrderID([]byte(`{"id": 1042}`))
+    	if err1 != nil || err2 != nil || a != "A-1" || b != "1042" {
+    		t.Fatalf("got %q %q %v %v", a, b, err1, err2)
+    	}
+    }

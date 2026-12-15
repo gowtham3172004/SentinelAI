@@ -30,6 +30,7 @@ from typing import Any, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from sentinelai.domain.enums import IncidentClass
 from sentinelai.domain.investigation import (
     CODE_CLASSES,
     Candidate,
@@ -41,6 +42,8 @@ from sentinelai.domain.investigation import (
     precedence_violations,
 )
 from sentinelai.domain.llm import ChatMessage, ProviderError, Role, Usage
+from sentinelai.domain.predictions import QueryResult, assess, evaluate
+from sentinelai.domain.predictions import render as render_battery
 from sentinelai.domain.remediation import (
     FixProposal,
     RemediationError,
@@ -61,17 +64,33 @@ from sentinelai.services.investigation import (
     IncidentFacts,
     ModelChoice,
     Outcome,
+    battery_input,
     deterministic_report,
+    facts_to_json,
     gather_evidence,
     localize,
     model_final_report,
     render_prompt,
 )
 from sentinelai.services.ports import Sandbox
+from sentinelai.services.recording import RecordingProvider, RecordingSandbox, Transcript
 from sentinelai.services.structured import StructuredOutputError, complete_structured
 
-for _var in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING"):
-    os.environ[_var] = "false"  # never ship evidence to a tracing service
+_TRACING_VARS = (
+    "LANGSMITH_TRACING",
+    "LANGSMITH_TRACING_V2",
+    "LANGCHAIN_TRACING_V2",
+    "LANGCHAIN_TRACING",
+)
+
+
+def _tracing_off() -> None:
+    """Never ship evidence or code to a tracing service, whatever the environment says."""
+    for var in _TRACING_VARS:
+        os.environ[var] = "false"
+
+
+_tracing_off()
 
 MAX_REPORT_ATTEMPTS = 2
 MAX_REPRO_ATTEMPTS = 2
@@ -104,6 +123,7 @@ class Tools:
 
 class State(TypedDict, total=False):
     facts: IncidentFacts
+    battery: tuple[QueryResult, ...]
     localization: Localization | None
     candidates: list[Candidate]
     bundle: EvidenceBundle
@@ -193,6 +213,38 @@ def _failure_signature(state: State) -> tuple[str, str | None]:
     return exception, function
 
 
+def _levels(
+    state: State, battery: tuple[QueryResult, ...]
+) -> tuple[dict[str, dict[str, object]], str]:
+    """Evidence level per hypothesis, and of the conclusion (03 §6.5)."""
+    report = state.get("model_report")
+    final = state["final"]
+    if report is None or final.mode != "llm":  # deterministic report: assess the prior
+        cls = IncidentClass(final.incident_class)
+        others = [c for c in IncidentClass if c != cls]
+        verdict = assess(cls, others, battery)
+        return {
+            "prior": {
+                "class": cls.value,
+                "level": verdict.level,
+                "refutations": list(verdict.refutations),
+                "confirmations": list(verdict.confirmations),
+            }
+        }, verdict.level
+    levels: dict[str, dict[str, object]] = {}
+    for h in report.hypotheses:
+        rivals = [r.incident_class for r in report.hypotheses if r.key != h.key]
+        verdict = assess(h.incident_class, rivals, battery)
+        levels[h.key] = {
+            "class": h.incident_class.value,
+            "level": verdict.level,
+            "refutations": list(verdict.refutations),
+            "confirmations": list(verdict.confirmations),
+        }
+    chosen = levels.get(report.conclusion_key or "")
+    return levels, str(chosen["level"]) if chosen else "hypothesis"
+
+
 # --------------------------------------------------------------------------- nodes
 
 
@@ -201,6 +253,14 @@ def build(tools: Tools) -> Any:  # noqa: PLR0915 - the graph is one readable uni
         facts = state["facts"]
         localization = localize(facts, tools.codeintel)
         builder, candidates = gather_evidence(facts, localization, tools.codeintel)
+        battery = evaluate(battery_input(facts, localization))
+        builder.add(
+            "prediction_result",
+            "System prediction battery (deterministic)",
+            render_battery(battery),
+            "system",
+            "predictions",
+        )
         bundle = builder.freeze()
         warnings = list(bundle.notes)
         onsets = [Onset(f"{r.kind} {r.version}", r.at) for r in facts.releases]
@@ -209,6 +269,7 @@ def build(tools: Tools) -> Any:  # noqa: PLR0915 - the graph is one readable uni
         ]
         update: State = {
             "localization": localization,
+            "battery": battery,
             "candidates": candidates,
             "bundle": bundle,
             "warnings": warnings,
@@ -252,6 +313,15 @@ def build(tools: Tools) -> Any:  # noqa: PLR0915 - the graph is one readable uni
         if report is None:
             return {"check_errors": []}
         result = check_report(report, state["bundle"], state["facts"].class_prior)
+        chosen = next((h for h in report.hypotheses if h.key == report.conclusion_key), None)
+        if chosen is not None:
+            rivals = [h.incident_class for h in report.hypotheses if h.key != chosen.key]
+            verdict = assess(chosen.incident_class, rivals, state.get("battery", ()))
+            if verdict.level == "refuted":
+                result.errors.append(
+                    f"conclusion {chosen.key} is refuted by the system "
+                    f"prediction battery: {'; '.join(verdict.refutations)}"
+                )
         update: State = {
             "check_errors": result.errors,
             "warnings": state["warnings"] + result.warnings,
@@ -465,6 +535,7 @@ def build(tools: Tools) -> Any:  # noqa: PLR0915 - the graph is one readable uni
                 proposal.rationale,
                 unified_diff(originals, changed),
                 citations=tuple(c.evidence_id for c in proposal.citations),
+                edits=tuple(e.model_dump() for e in proposal.edits),
             ),
         }
 
@@ -523,12 +594,23 @@ def build(tools: Tools) -> Any:  # noqa: PLR0915 - the graph is one readable uni
         warnings = list(final.warnings)
         if repro is not None and repro.status != "reproduced":
             warnings.append(f"reproduction: {repro.status} ({repro.detail})")
+        battery = state.get("battery", ())
+        levels, level = _levels(state, battery)
+        if repro is not None and repro.status == "reproduced" and level != "refuted":
+            level = "reproduced"
+        if fix is not None and fix.status == "verified" and level == "reproduced":
+            level = "verified"
         return {
             "final": replace(
                 final,
                 warnings=tuple(warnings),
                 reproduction=asdict(repro) if repro is not None else None,
                 fix=asdict(fix) if fix is not None else None,
+                battery=tuple(
+                    {"query": r.query, "result": r.result, "detail": r.detail} for r in battery
+                ),
+                levels=levels,
+                evidence_level=level,
             )
         }
 
@@ -629,14 +711,46 @@ FIX_PROMPT = """You propose the smallest code change that removes the root cause
 Answer with JSON matching the schema."""
 
 
+class InvestigationInterrupted(RuntimeError):
+    """A run stopped part-way (rate limit, outage, crash); carries what is needed to resume."""
+
+    def __init__(self, cause: BaseException, bundle: EvidenceBundle | None,
+                 transcript: Transcript) -> None:  # fmt: skip
+        super().__init__(f"{type(cause).__name__}: {cause}")
+        self.cause = cause
+        self.bundle = bundle
+        self.transcript = transcript
+
+
 async def investigate(
     facts: IncidentFacts,
     *,
     codeintel: CodeIntel | None,
     model: ModelChoice | None,
     sandbox: SandboxSettings | None = None,
+    replay: Transcript | None = None,
+    strict: bool = False,
 ) -> Outcome:
-    """Run the investigation graph for one incident."""
+    """Run the investigation graph for one incident.
+
+    Every model and sandbox call is recorded in ``Outcome.transcript``. With ``replay``, calls
+    are answered from that transcript first: ``strict`` for an exact replay (AT-WF-06),
+    otherwise to resume an interrupted run without repeating its calls (AT-WF-03).
+    """
+    _tracing_off()  # re-asserted per run: the environment may have changed since import
+    record = Transcript(facts=facts_to_json(facts))
+    if model is not None:
+        provider = RecordingProvider(model.provider, record, replay, strict=strict)
+        model = replace(model, provider=provider)
+    if sandbox is not None:
+        box = RecordingSandbox(sandbox.sandbox, record, replay, strict=strict)
+        sandbox = replace(sandbox, sandbox=box)
     app = build(Tools(codeintel, model, sandbox))
-    state: State = await app.ainvoke({"facts": facts}, {"recursion_limit": RECURSION_LIMIT})
-    return Outcome(state["bundle"], state["final"], state.get("usage", Usage()))
+    state: State = {}
+    try:
+        async for value in app.astream({"facts": facts}, {"recursion_limit": RECURSION_LIMIT},
+                                       stream_mode="values"):  # fmt: skip
+            state = value
+    except Exception as exc:
+        raise InvestigationInterrupted(exc, state.get("bundle"), record) from exc
+    return Outcome(state["bundle"], state["final"], state.get("usage", Usage()), record)

@@ -1,0 +1,66 @@
+id: TS-02
+title: Date format changed to day-first, toISOString throws
+language: typescript
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: deliveryDate() parses "DD/MM/YYYY" strings with new Date(), producing Invalid Date for days above 12.
+locations:
+  - {path: src/delivery.ts, symbol: deliveryDate}
+service: delivery
+source_roots: [src/]
+files:
+  package.json: |
+    {"name": "delivery", "version": "1.0.0", "type": "module", "private": true}
+  src/delivery.ts: |
+    export function deliveryDate(raw: string): string {
+      const [year, month, day] = raw.split("-").map(Number);
+      return new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10);
+    }
+  src/traffic.ts: |
+    import { deliveryDate } from "./delivery.ts";
+
+    const requests = ["2026-12-03", "2026-12-24", "2026-11-15", "2026-12-05"];
+    for (let i = 0; i < 12; i++) {
+      try {
+        deliveryDate(requests[i % requests.length]);
+        console.log(`${new Date().toISOString()} INFO GET /delivery 200`);
+      } catch (err) {
+        console.log(`${new Date().toISOString()} ERROR GET /delivery 500`);
+        console.log((err as Error).stack);
+      }
+    }
+fault:
+  - path: src/delivery.ts
+    search: |2
+        const [year, month, day] = raw.split("-").map(Number);
+        return new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10);
+    replace: |2
+        const [year, month, day] = raw.split("-");
+        return new Date(`${day}/${month}/${year}`).toISOString().slice(0, 10);
+reference_fix:
+  - path: src/delivery.ts
+    search: |2
+        const [year, month, day] = raw.split("-");
+        return new Date(`${day}/${month}/${year}`).toISOString().slice(0, 10);
+    replace: |2
+        const [year, month, day] = raw.split("-").map(Number);
+        return new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10);
+trigger: node src/traffic.ts
+sandbox:
+  image: node:24-slim
+  setup: "true"
+  test_command: node --test {test}
+  tests_root: tests/
+hidden_test:
+  path: tests/hidden-ts02.test.ts
+  command: node --test tests/hidden-ts02.test.ts
+  code: |
+    import { test } from "node:test";
+    import assert from "node:assert/strict";
+    import { deliveryDate } from "../src/delivery.ts";
+
+    test("delivery date", () => {
+      assert.equal(deliveryDate("2026-12-24"), "2026-12-24");
+      assert.equal(deliveryDate("2026-01-05"), "2026-01-05");
+    });
