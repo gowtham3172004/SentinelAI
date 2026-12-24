@@ -269,6 +269,8 @@ class FinalReport:
     battery: tuple[dict[str, str], ...] = ()
     levels: dict[str, dict[str, object]] | None = None
     evidence_level: str | None = None  # of the conclusion: hypothesis..supported..verified
+    # Set from battery v2 on; None for v1 runs, whose reports stay identical for replay.
+    battery_version: int | None = None
 
     def to_json(self) -> dict[str, object]:
         return {
@@ -287,7 +289,8 @@ class FinalReport:
             "reproduction": self.reproduction, "fix": self.fix,
             "battery": list(self.battery), "levels": self.levels,
             "evidence_level": self.evidence_level,
-        }  # fmt: skip
+        } | ({"battery_version": self.battery_version}
+             if self.battery_version is not None else {})  # fmt: skip
 
 
 def render_markdown(report: FinalReport) -> str:
@@ -394,6 +397,12 @@ def _battery_lines(report: FinalReport) -> list[str]:
     if not report.battery:
         return []
     lines = ["", "## Hypothesis tests (system-evaluated)", ""]
+    if report.battery_version is not None:
+        lines += [
+            f"Prediction battery v{report.battery_version}. A prediction without data "
+            "(insufficient_data) tests nothing: it neither supports nor contradicts.",
+            "",
+        ]
     if report.evidence_level:
         lines.append(f"Evidence level of the conclusion: **{report.evidence_level}**.")
         lines.append("")
@@ -404,4 +413,9 @@ def _battery_lines(report: FinalReport) -> list[str]:
         items = [str(r) for r in refutations] if isinstance(refutations, list) else []
         suffix = f"; refuted by {'; '.join(items)}" if items else ""
         lines.append(f"- **{key}** ({level.get('class')}): {level.get('level')}{suffix}")
+        if report.battery_version is not None:  # v2: supported, contradicted and untested
+            for label, field in (("supported by", "confirmations"), ("untested", "untested")):
+                values = level.get(field)
+                if isinstance(values, list) and values:
+                    lines.append(f"  - {label}: {'; '.join(str(v) for v in values)}")
     return lines

@@ -2,8 +2,10 @@
 
 This guide connects any service, from a small app to a large production system in any language, to Sentinel. You need three things:
 - One `sentinel.yaml` describing your project (`sentinelai init` writes it).
-- Structured logs.
-- Deploy and config events from CI.
+- Plain-text or structured logs.
+- Optional deploy and config events from CI for change correlation.
+
+For a local deployment, `ship` uses `--url`, then `SENTINELAI_URL`, then the loopback address with `SENTINELAI_INGEST_PORT` from the shell or deployment file (default 8090). Use `--dir` to select a different deployment folder.
 
 No changes to your code or to Sentinel are needed.
 
@@ -60,6 +62,8 @@ Sentinel needs **JSON logs**, one object per line. It understands OpenTelemetry 
 | Node.js | `pino` or `bunyan` (JSON by default) |
 | Go | `log/slog` with `slog.NewJSONHandler`, or `zap` |
 | .NET | Serilog with `CompactJsonFormatter` |
+
+Stack traces are parsed for Python, Java/Kotlin, Node.js/TypeScript and Go. Logs from other stacks (for example .NET) are still ingested and detected, but their stack frames are not mapped to code.
 
 ### a) OpenTelemetry Collector (recommended for production)
 

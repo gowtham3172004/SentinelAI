@@ -375,11 +375,12 @@ class _NoProvider:
 
 def replay_investigation(
     settings: Settings, target: TargetConfig, tenant: UUID, ref: str, *, conn: psycopg.Connection
-) -> tuple[bool, list[str]]:
+) -> tuple[bool, list[str], int]:
     """Re-run the latest investigation strictly from its transcript (AT-WF-06).
 
-    No model or sandbox is called: every answer comes from the transcript. Returns whether
-    the report came out identical, and the fields that differ.
+    No model or sandbox is called: every answer comes from the transcript. The run uses the
+    prediction battery version it was recorded with (ADR-0026). Returns whether the report
+    came out identical, the fields that differ, and that battery version.
     """
     with tenant_transaction(conn, tenant, role=store.ROLE):
         found = store.find_incident(conn, ref)
@@ -424,7 +425,7 @@ def replay_investigation(
             )
         )
     except InvestigationInterrupted as stopped:
-        return False, [f"replay diverged: {stopped.cause}"]
+        return False, [f"replay diverged: {stopped.cause}"], facts.battery_version
     original: dict[str, Any] = record["report"] or {}
     replayed = json.loads(json.dumps(outcome.report.to_json(), default=str))
     for key in ("warnings",):  # notes about the environment (e.g. mirror refresh) may differ
@@ -433,4 +434,4 @@ def replay_investigation(
     differences = sorted(
         k for k in set(original) | set(replayed) if original.get(k) != replayed.get(k)
     )
-    return not differences, differences
+    return not differences, differences, facts.battery_version

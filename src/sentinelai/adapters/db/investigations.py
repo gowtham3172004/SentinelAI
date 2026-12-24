@@ -15,6 +15,7 @@ from sentinelai.domain.enums import IncidentClass
 from sentinelai.domain.investigation import EvidenceBundle, FinalReport, render_markdown
 from sentinelai.services.investigation import (
     FingerprintFact,
+    HistoryFacts,
     IncidentFacts,
     ReleaseFact,
     SignalFact,
@@ -89,6 +90,24 @@ def load_facts(conn: psycopg.Connection, incident_id: UUID) -> IncidentFacts | N
             (service_id, first_seen, RELEASE_WINDOW, detected_at),
         ).fetchall()
     ]
+    # Existence of evidence at all (ADR-0026): the whole release history, not RELEASE_WINDOW,
+    # and request durations in the baseline hour and the incident window.
+    recorded = conn.execute(
+        "SELECT EXISTS (SELECT 1 FROM release_events WHERE service_id = %(s)s "
+        "  AND kind IN ('deploy', 'rollback') AND occurred_at <= %(d)s), "
+        "EXISTS (SELECT 1 FROM release_events WHERE service_id = %(s)s "
+        "  AND kind = 'config_change' AND occurred_at <= %(d)s)",
+        {"s": service_id, "d": detected_at},
+    ).fetchone() or (False, False)
+    samples = conn.execute(
+        "SELECT COALESCE(SUM(n) FILTER (WHERE window_start < %(f)s), 0), "
+        "COALESCE(SUM(n) FILTER (WHERE window_start >= %(f)s), 0) "
+        "FROM (SELECT window_start, (SELECT SUM(x) FROM unnest(latency) x) AS n "
+        "      FROM request_windows WHERE service_id = %(s)s "
+        "      AND window_start >= %(f)s - interval '1 hour' AND window_start <= %(d)s) w",
+        {"s": service_id, "d": detected_at, "f": first_seen},
+    ).fetchone() or (0, 0)
+    history = HistoryFacts(bool(recorded[0]), bool(recorded[1]), int(samples[0]), int(samples[1]))
     signals = [
         SignalFact(*r)
         for r in conn.execute(
@@ -133,6 +152,7 @@ def load_facts(conn: psycopg.Connection, incident_id: UUID) -> IncidentFacts | N
         signals=tuple(signals),
         fingerprints=tuple(fingerprints),
         frames=code.fingerprints if code else (),
+        history=history,
     )
 
 

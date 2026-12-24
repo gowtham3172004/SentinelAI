@@ -34,6 +34,8 @@ def test_onset_fallback_without_any_evidence() -> None:
 
 
 def test_title_uses_the_failing_requests_route_when_only_an_exception_rule_fired() -> None:
-    title = _title([signal("EXCEPTION_SPIKE", "f", 120)], fp(AT, ("/orders/{order_id}/pay",)))
+    spike = [signal("EXCEPTION_SPIKE", "f", 120)]
+    assert _title(spike, fp(AT, ()), "shop") == "TimeoutError on shop"
+    title = _title(spike, fp(AT, ("/orders/{order_id}/pay",)), "shop")
     assert title == "TimeoutError on /orders/{order_id}/pay"
-    assert _title([signal("ERROR_RATE", "/orders", 30)], None) == "5xx on /orders (100%)"
+    assert _title([signal("ERROR_RATE", "/orders", 30)], None, "shop") == "5xx on /orders (100%)"

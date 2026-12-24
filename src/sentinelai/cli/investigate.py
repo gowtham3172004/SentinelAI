@@ -33,6 +33,7 @@ from sentinelai.cli.setup import run_in_deployment
 from sentinelai.config.settings import Settings
 from sentinelai.config.target import TargetConfig, load_target_config
 from sentinelai.domain.llm import ProviderError
+from sentinelai.domain.predictions import BATTERY_VERSION
 
 console = Console(highlight=False, soft_wrap=True)
 err_console = Console(stderr=True, highlight=False, soft_wrap=True)
@@ -199,11 +200,15 @@ def replay_cmd(
     conn, tenant = _connect(settings)
     try:
         with conn:
-            identical, differences = replay_investigation(
+            identical, differences, version = replay_investigation(
                 settings, target, tenant, incident, conn=conn
             )
     except InvestigationError as exc:
         raise _fail(str(exc)) from None
+    battery = f"prediction battery v{version} (as recorded)"
+    if version != BATTERY_VERSION:
+        battery += f"; new investigations use v{BATTERY_VERSION}"
+    console.print(battery)
     if identical:
         console.print(f"[green]identical[/green]: replaying {incident} reproduced the report")
         return

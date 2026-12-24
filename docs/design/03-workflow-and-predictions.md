@@ -97,7 +97,22 @@ Predictions are **JSON abstract syntax trees** validated by a Pydantic discrimin
    - Any query where H expects `true`/`false` and the result is the opposite → a **refutation**. A `contradicts` link to the `prediction_result` item is recorded, and H can't be above *Hypothesis*.
    - A query result matching H's expectation, where the query discriminates H from at least one rival → a **confirmed discriminating prediction**.
 
-### 6.4 Class expectation table (system battery, initial version, `battery_version=1`)
+### 6.4 Class expectation table (system battery)
+
+> **Current version: `battery_version=2`** ([ADR-0026](../adr/0026-battery-v2-code-and-regression.md)). Version 1 below is kept unchanged: investigations recorded with it replay with it.
+>
+> v2 changes the following:
+> - **Separate columns:** `code_defect` and `regression_from_release` get their own columns. Only a regression predicts a preceding deploy (`release_correlated`: · for code_defect, T for regression).
+> - **Soft expectation:** `in_suspect_range(top in_app frame)` becomes *soft* (`t`) for both. A true result supports a code cause; a false result does not contradict it, because a release that renames a field crashes an unchanged caller.
+> - **Missing evidence is `insufficient_data`, not `false`:**
+>   - no deploy, or no config change, ever recorded for the service (existence checks over the whole history);
+>   - fewer than 50 request durations in the baseline hour or in the incident window, for `metric_shift`.
+> - **Reporting:** each hypothesis lists confirmed, contradicted and untested predictions.
+>
+> All non-code columns are unchanged.
+> Replay and resume use the recorded version (v1 when absent). A conflicting requested version stops the run before model or sandbox calls.
+
+#### Version 1 (initial, `battery_version=1`, kept for replay)
 
 Key: T = true, F = false, · = indifferent. "Code" covers both `code_defect` and `regression_from_release`.
 

@@ -5,6 +5,22 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 ## [0.2.0] - unreleased
 
 ### Added
+- **System prediction battery** (03 §6.4; battery v2, ADR-0026): eight deterministic predicates (release correlation, suspect range, config precedence, connection errors in library code, dependency changes, latency shift, ...) are evaluated per incident.
+  - A conclusion they refute is rejected.
+  - "Supported" requires a confirmed discriminating prediction.
+  - Reports show an evidence level per hypothesis and for the conclusion: hypothesis, supported, reproduced or verified.
+- **Record, replay, resume:**
+  - Every investigation stores a transcript (starting facts, model calls, sandbox calls).
+  - `sentinelai replay INC-n` re-runs it exactly, with no model or Docker, and checks the report is identical.
+  - Interrupted runs resume without repeating model calls.
+- **Benchmark:** `sentinelai benchmark validate|run`.
+  - 24 scenarios in Python, JavaScript, TypeScript and Go.
+  - Real failures triggered in the sandbox, a real model, and scoring against hidden ground truth, including a hidden test applied to every suggested fix.
+  - Results in `benchmarks/results/`.
+- **Live tests against real providers:** secrets never reach the provider; a nonexistent model, a timeout and truncated output end safely.
+- Go stack traces are understood (`panic:` + goroutine frames).
+- Suggested fixes include machine-applicable edits.
+
 - **LangGraph investigation graph** (ADR-025): gather → hypothesize ⇄ check → conclude → reproduce ⇄ → suggest fix ⇄ → verify ⇄ → report.
   - Bounded loops; deterministic checks gate every model output.
   - LangSmith tracing is forced off, so evidence and code never leave through it.
@@ -53,6 +69,29 @@ All notable changes to this project. The format follows [Keep a Changelog](https
   - Queries pinned to a revision: search, symbols and functions (Python), file ranges, blame, log, diff, and archives with a SHA-256.
   - `sentinelai incidents localize`: maps an incident's real stack frames onto the deployed revision, computes the suspect range between releases, and ranks candidate locations with an explained score.
   - `repository:` section in `sentinel.yaml`; the image now includes git and a `/data` volume for mirrors.
+
+### Fixed
+
+- `ship` follows the local deployment port unless a URL is supplied. Incidents without a route use the service name in their title.
+- JSON extraction no longer cuts an object short when a code fence appears inside a JSON string (found by property-based testing).
+- LangSmith tracing is forced off on every investigation, not only at import.
+- The benchmark's "reports rejected" metric now includes conclusions refuted by the prediction battery, as its documentation says.
+- **Prediction battery v2** (ADR-0026). Battery v1 (03 §6.4 as first written) refuted the true cause in 6 of 24 benchmark scenarios, and on a new user's first report. The fixes:
+  - `code_defect` and `regression_from_release` are now separate. Only a regression predicts a preceding deploy.
+  - "The crashing code changed in the release" supports a code cause, but its absence no longer contradicts one: a release that renames a field crashes an unchanged caller.
+  - Missing evidence is now `insufficient_data` instead of `false`:
+    - no deploy or config change ever recorded, checked over the whole history rather than the 2-hour window;
+    - fewer than 50 request durations in the baseline hour or the incident window.
+  - Reports list each hypothesis's confirmed, contradicted and untested predictions.
+  - Results, same 24 scenarios: true cause refuted 6/24 → 0/24. Wrong causes ruled out fall from 80% to 58%; every lost refutation came from absent data.
+  - With Groq gpt-oss-120b, on the same 22 scenarios: fixes passing the hidden test rose from 14 to 17 and verified fixes from 11 to 16, with no deterministic fallbacks.
+  - Battery v1 is kept unchanged: investigations recorded with it replay exactly, and `sentinelai replay` prints the battery version used.
+- The benchmark records v1 and v2 battery metrics for every scenario on the same facts: true cause refuted or supported, wrong causes refuted, and untested predictions.
+
+### Known issues
+- Without a suspected deploy (a latent bug, or a service that never reports deploys), reports have no code location, reproduction or fix. Code localisation starts from the suspected release's revision. This predates battery v2.
+- The plain-text log parser does not recognise a bare Node.js `Error: ...` line (for example `Error: connect ECONNREFUSED`) as an exception. Typed errors (`TypeError`, `SequelizeConnectionRefusedError`, ...) are recognised.
+- gVisor (`SENTINELAI_SANDBOX_RUNTIME=runsc`) has not been tested.
 
 ### Changed
 - **Repository layout:** the D1/D2 baseline documents move to `docs/baseline/`; the dev stack drops the unused OpenTelemetry Collector container.

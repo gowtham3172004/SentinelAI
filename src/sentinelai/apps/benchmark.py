@@ -57,18 +57,28 @@ from sentinelai.domain.llm import (
     RateLimitedError,
 )
 from sentinelai.domain.plaintext import parse_lines
-from sentinelai.domain.predictions import BATTERY_VERSION
+from sentinelai.domain.predictions import (
+    BATTERY_CLASSES,
+    BATTERY_VERSION,
+    VERSIONS,
+    QueryResult,
+    assess,
+    evaluate,
+)
 from sentinelai.domain.remediation import FileEdit, RemediationError, Scope, apply_edits
 from sentinelai.domain.telemetry import FieldMapping, LogRecord, SourceDefaults, normalise
 from sentinelai.services.codeintel import CodeIntel
 from sentinelai.services.graph import InvestigationInterrupted, SandboxSettings, investigate
 from sentinelai.services.investigation import (
     FingerprintFact,
+    HistoryFacts,
     IncidentFacts,
     ModelChoice,
     Outcome,
     ReleaseFact,
     SignalFact,
+    battery_input,
+    localize,
 )
 from sentinelai.services.recording import Transcript
 
@@ -346,7 +356,65 @@ def facts_from_logs(scenario: Scenario, output: str, repo: Repo) -> IncidentFact
         signals=(SignalFact("ERROR_RATE", "all", first_error, len(errors) / total, 0.0),),
         fingerprints=tuple(fingerprints),
         frames=tuple(frames),
+        history=_history(records, releases, first_error, first_error + timedelta(seconds=30)),
     )
+
+
+def _history(
+    records: Sequence[LogRecord],
+    releases: Sequence[ReleaseFact],
+    first_error: datetime,
+    detected_at: datetime,
+) -> HistoryFacts:
+    """What the database loader computes (ADR-0026), from the scenario's own history."""
+    timed = [r.ts for r in records if r.duration_ms is not None]
+    return HistoryFacts(
+        deploys_recorded=any(
+            r.kind in ("deploy", "rollback") and r.at <= detected_at for r in releases
+        ),
+        config_changes_recorded=any(
+            r.kind == "config_change" and r.at <= detected_at for r in releases
+        ),
+        latency_baseline_samples=sum(
+            1 for t in timed if first_error - timedelta(hours=1) <= t < first_error
+        ),
+        latency_incident_samples=sum(1 for t in timed if first_error <= t <= detected_at),
+    )
+
+
+def battery_comparison(
+    scenario: Scenario, facts: IncidentFacts, localization: Any
+) -> dict[str, dict[str, Any]]:
+    """Every battery version on the same facts, scored against the hidden truth (ADR-0026).
+
+    - ``truth_level``: the true class against every other battery class as rivals.
+    - ``wrong_refuted``: battery classes that are *not* acceptable answers and that the
+      battery refutes, which measures its power to rule causes out.
+    - ``truth_untested``: predictions the true class makes that lacked data.
+    """
+    data = battery_input(facts, localization)
+    truth = scenario.truth_class
+    wrong = [c for c in BATTERY_CLASSES if c not in scenario.acceptable_classes]
+    comparison: dict[str, dict[str, Any]] = {}
+    for version in VERSIONS:
+        results = evaluate(data, version)
+
+        def verdict(cls: IncidentClass, results: Any = results, version: int = version) -> Any:
+            rivals = [c for c in BATTERY_CLASSES if c != cls]
+            return assess(cls, rivals, results, version)
+
+        truth_verdict = verdict(truth)
+        comparison[f"v{version}"] = {
+            "truth_class": truth.value,
+            "truth_level": truth_verdict.level,
+            "truth_refutations": list(truth_verdict.refutations),
+            "truth_confirmations": list(truth_verdict.confirmations),
+            "truth_untested": list(truth_verdict.untested),
+            "wrong_refuted": [c.value for c in wrong if verdict(c).level == "refuted"],
+            "wrong_total": len(wrong),
+            "results": {r.query: r.result for r in results},
+        }
+    return comparison
 
 
 # --------------------------------------------------------------------------- scoring
@@ -382,6 +450,8 @@ class Result:
     seconds: float = 0.0
     resumes: int = 0
     notes: list[str] = field(default_factory=list)
+    # Both battery versions on this scenario's facts (ADR-0026): {"v1": {...}, "v2": {...}}.
+    battery: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 def _path_matches(location: str | None, truth: Sequence[Location]) -> bool:
@@ -394,6 +464,7 @@ def _path_matches(location: str | None, truth: Sequence[Location]) -> bool:
 def _citation_stats(transcript: Transcript, outcome: Outcome) -> tuple[int, int, int, int]:
     """(citations, invalid citations, model reports, rejected reports) over every model output."""
     ids = outcome.bundle.ids
+    battery = [QueryResult(r["query"], r["result"], r["detail"]) for r in outcome.report.battery]  # type: ignore[arg-type]
     total = invalid = reports = rejected = 0
     for call in transcript.model_calls:
         content = str(call.get("result", {}).get("content", ""))
@@ -415,6 +486,12 @@ def _citation_stats(transcript: Transcript, outcome: Outcome) -> tuple[int, int,
                 continue
             if check_report(report, outcome.bundle, None).errors:
                 rejected += 1
+                continue
+            chosen = next((h for h in report.hypotheses if h.key == report.conclusion_key), None)
+            if chosen is not None:
+                rivals = [h.incident_class for h in report.hypotheses if h.key != chosen.key]
+                if assess(chosen.incident_class, rivals, battery).level == "refuted":
+                    rejected += 1  # the graph rejects a conclusion the battery refutes
     return total, invalid, reports, rejected
 
 
@@ -474,7 +551,7 @@ class RunConfig:
     model: str | None
     sandbox: bool = True
     max_prompt_chars: int = 24_000
-    max_waits: int = 8
+    max_waits: int = 12
 
 
 def _model(settings: Settings, config: RunConfig) -> tuple[ModelChoice | None, Any]:
@@ -513,6 +590,9 @@ def run_scenario(
             environment = box.prepare(repo.deployed, archive, scenario.sandbox.setup)
             traffic = box.run(environment, {}, scenario.trigger, timeout_s=180)
             facts = facts_from_logs(scenario, traffic.output, repo)
+            result.battery = battery_comparison(
+                scenario, facts, localize(facts, CodeIntel(repo.mirror))
+            )
             log(
                 f"  {scenario.id}: {len(facts.fingerprints)} fingerprint(s), prior "
                 f"{facts.class_prior.value} ({facts.prior_rule})"
@@ -573,7 +653,7 @@ async def _investigate(
     model, provider = _model(settings, config)
     partial: Transcript | None = None
     try:
-        for _attempt in range(config.max_waits + 1):
+        for attempt in range(config.max_waits + 1):
             try:
                 return await investigate(
                     facts, codeintel=codeintel, model=model, sandbox=sandbox, replay=partial
@@ -582,7 +662,8 @@ async def _investigate(
                 cause = stopped.cause
                 if not isinstance(cause, RateLimitedError | ProviderUnavailableError):
                     raise
-                wait = min(max(getattr(cause, "retry_after_s", None) or 20.0, 5.0), 90.0)
+                hint = getattr(cause, "retry_after_s", None)  # Gemini sends none: back off
+                wait = min(max(hint or 30.0 * 2 ** min(attempt, 4), 5.0), 300.0)
                 log(f"  {facts.public_id}: {type(cause).__name__}; resuming in {wait:.0f}s")
                 result.resumes += 1
                 partial = stopped.transcript
@@ -645,15 +726,55 @@ def summarize(results: Sequence[Result], config: RunConfig) -> dict[str, Any]:
         "tokens_out": sum(r.output_tokens for r in ok),
         "model_calls": sum(r.model_calls for r in ok),
         "rate_limit_resumes": sum(r.resumes for r in ok),
+        **_battery_summary(results),
     }
 
 
-def write_results(results: Sequence[Result], config: RunConfig, out: Path) -> tuple[Path, Path]:
-    out.mkdir(parents=True, exist_ok=True)
+def _battery_summary(results: Sequence[Result]) -> dict[str, str]:
+    """Battery v1 vs v2 on the same facts. Model-independent, so it covers every scenario
+    whose real failure was triggered, even when the model run itself did not complete."""
+    scored = [r for r in results if r.battery]
+    summary: dict[str, str] = {}
+    for version in (f"v{v}" for v in VERSIONS):
+        rows = [r.battery[version] for r in scored if version in r.battery]
+        if not rows:
+            continue
+        wrong = sum(len(b["wrong_refuted"]) for b in rows)
+        wrong_total = sum(b["wrong_total"] for b in rows)
+        summary[f"battery_{version}_true_cause_refuted"] = (
+            f"{sum(b['truth_level'] == 'refuted' for b in rows)}/{len(rows)}"
+        )
+        summary[f"battery_{version}_true_cause_supported"] = (
+            f"{sum(b['truth_level'] == 'supported' for b in rows)}/{len(rows)}"
+        )
+        summary[f"battery_{version}_wrong_classes_refuted"] = (
+            f"{wrong}/{wrong_total} ({100 * wrong / wrong_total:.0f}%)" if wrong_total else "n/a"
+        )
+        summary[f"battery_{version}_true_cause_untested_predictions"] = (
+            f"{sum(len(b['truth_untested']) for b in rows)} across {len(rows)} scenarios"
+        )
+    return summary
+
+
+def result_name(config: RunConfig) -> str:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    name = (
+    return (
         f"{stamp}-{config.provider or 'deterministic'}-{(config.model or 'none').replace('/', '_')}"
     )
+
+
+def load_results(path: Path) -> list[Result]:
+    """Results of an earlier (possibly interrupted) run, to resume it."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return [Result(**r) for r in data.get("results", [])]
+
+
+def write_results(results: Sequence[Result], config: RunConfig, out: Path,
+                  name: str | None = None) -> tuple[Path, Path]:  # fmt: skip
+    """Write (or rewrite) the JSON and Markdown results; safe to call after every scenario."""
+    out.mkdir(parents=True, exist_ok=True)
+    name = name or result_name(config)
+    stamp = name.split("-", 1)[0]
     summary = summarize(results, config)
     meta = {
         "sentinel_version": __version__,
@@ -706,9 +827,37 @@ def write_results(results: Sequence[Result], config: RunConfig, out: Path) -> tu
             f"{r.fix_status or '-'} | {mark(r.fix_correct)} | {r.evidence_level or '-'} | "
             f"{r.model_calls} | {r.input_tokens}/{r.output_tokens} | {r.seconds:.0f} |"
         )
+    lines += _battery_table(results)
     md_path = out / f"{name}.md"
     md_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return json_path, md_path
+
+
+def _battery_table(results: Sequence[Result]) -> list[str]:
+    scored = [r for r in results if r.battery]
+    if not scored:
+        return []
+    lines = [
+        "",
+        "## Prediction battery v1 vs v2 (same facts)",
+        "",
+        "Level of the true cause against all other causes; wrong causes ruled out; "
+        "predictions the true cause makes that lacked data.",
+        "",
+        "| Scenario | True cause | v1 level | v2 level | v1 wrong refuted | v2 wrong refuted "
+        "| v2 untested |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for r in scored:
+        one, two = r.battery.get("v1", {}), r.battery.get("v2", {})
+        truth = next(iter(r.battery.values())).get("truth_class", "")
+        lines.append(
+            f"| {r.id} | {truth} | {one.get('truth_level', '-')} | {two.get('truth_level', '-')} "
+            f"| {len(one.get('wrong_refuted', []))}/{one.get('wrong_total', 0)} "
+            f"| {len(two.get('wrong_refuted', []))}/{two.get('wrong_total', 0)} "
+            f"| {len(two.get('truth_untested', []))} |"
+        )
+    return lines
 
 
 def validate_scenario(scenario: Scenario, settings: Settings) -> list[str]:

@@ -40,7 +40,7 @@ from sentinelai.domain.llm import (
     ModelCapabilities,
     Usage,
 )
-from sentinelai.domain.predictions import BatteryInput
+from sentinelai.domain.predictions import BATTERY_VERSION, BatteryInput
 from sentinelai.services.codeintel import CodeIntel, Localization
 from sentinelai.services.ports import LLMProvider
 
@@ -103,6 +103,20 @@ class FingerprintFact:
 
 
 @dataclass(frozen=True)
+class HistoryFacts:
+    """Whether evidence exists at all, so its absence isn't read as a negative (ADR-0026).
+
+    The deploy/config flags come from existence checks over the service's whole release
+    history, not the 2-hour window of ``IncidentFacts.releases``.
+    """
+
+    deploys_recorded: bool
+    config_changes_recorded: bool
+    latency_baseline_samples: int  # request durations in the hour before the first error
+    latency_incident_samples: int  # request durations from the first error to detection
+
+
+@dataclass(frozen=True)
 class IncidentFacts:
     incident_id: str  # database id
     public_id: str
@@ -122,6 +136,10 @@ class IncidentFacts:
     signals: tuple[SignalFact, ...]
     fingerprints: tuple[FingerprintFact, ...]
     frames: tuple[FingerprintFrames, ...] = ()
+    history: HistoryFacts | None = None  # None: unknown (older code); see predictions
+    # The prediction battery this run uses. Transcripts made before v2 have no such field and
+    # are read back as v1, so they replay exactly (ADR-0026 §5).
+    battery_version: int = BATTERY_VERSION
 
 
 @dataclass(frozen=True)
@@ -249,6 +267,13 @@ def battery_input(facts: IncidentFacts, localization: Localization | None) -> Ba
         changed_paths=changed,
         latency_ratio=ratio,
         has_signals=bool(facts.signals),
+        deploys_recorded=facts.history.deploys_recorded if facts.history else None,
+        config_changes_recorded=facts.history.config_changes_recorded if facts.history else None,
+        latency_samples=(
+            (facts.history.latency_baseline_samples, facts.history.latency_incident_samples)
+            if facts.history
+            else None
+        ),
     )
 
 
@@ -461,4 +486,6 @@ def facts_from_json(data: Mapping[str, Any]) -> IncidentFacts:
             )
             for f in data.get("frames", [])
         ),
+        history=HistoryFacts(**data["history"]) if data.get("history") else None,
+        battery_version=int(data.get("battery_version", 1)),  # absent: recorded before v2
     )

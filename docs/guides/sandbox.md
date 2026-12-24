@@ -85,9 +85,11 @@ Tests in `tests/sandbox` run against a real Docker daemon. Each run starts clean
 | **No Linux capabilities** | `CapEff` in `/proc/self/status` is all zeros | pass |
 | A runaway test is **killed at the timeout** | `sleep 60` with a 5 s limit | pass |
 | **Separate Docker host** (option B) | The same suite against a different daemon over TCP; the images exist only there | pass |
-| **gVisor** (`runsc`) | The same suite with `--runtime runsc`; the kernel inside reports gVisor | see the latest results in the progress log |
+| **gVisor** (`runsc`) | The same suite with `--runtime runsc`; the kernel inside reports gVisor | **not tested yet** (no `runsc` on the test host). The test exists and is skipped unless `SENTINELAI_SANDBOX_RUNTIME=runsc` |
 
-These protections cover **running tests**. They do not cover the **setup** step, which installs your dependencies with network access. Setup runs your project's install scripts (`pip install`, `npm ci`), as your own CI does, so only enable the sandbox for repositories you trust as much as your CI. For untrusted code, use option B with gVisor on a throwaway VM.
+Setup installs dependencies with network access and executes project install scripts. Only enable the sandbox for repositories you trust as much as your CI. A dedicated disposable VM limits exposure. Neither Docker nor gVisor guarantees safety for arbitrary untrusted code.
+
+Standard CI exercises Docker and excludes the gVisor kernel assertion. To validate gVisor on a configured host, run `SENTINELAI_SANDBOX_RUNTIME=runsc uv run pytest tests/sandbox -rs` and check that all five tests pass without skips.
 
 ## Troubleshooting
 

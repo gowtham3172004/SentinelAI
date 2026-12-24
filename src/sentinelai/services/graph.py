@@ -42,7 +42,7 @@ from sentinelai.domain.investigation import (
     precedence_violations,
 )
 from sentinelai.domain.llm import ChatMessage, ProviderError, Role, Usage
-from sentinelai.domain.predictions import QueryResult, assess, evaluate
+from sentinelai.domain.predictions import Assessment, QueryResult, assess, evaluate
 from sentinelai.domain.predictions import render as render_battery
 from sentinelai.domain.remediation import (
     FixProposal,
@@ -73,7 +73,12 @@ from sentinelai.services.investigation import (
     render_prompt,
 )
 from sentinelai.services.ports import Sandbox
-from sentinelai.services.recording import RecordingProvider, RecordingSandbox, Transcript
+from sentinelai.services.recording import (
+    RecordingProvider,
+    RecordingSandbox,
+    ReplayDivergence,
+    Transcript,
+)
 from sentinelai.services.structured import StructuredOutputError, complete_structured
 
 _TRACING_VARS = (
@@ -219,28 +224,28 @@ def _levels(
     """Evidence level per hypothesis, and of the conclusion (03 §6.5)."""
     report = state.get("model_report")
     final = state["final"]
-    if report is None or final.mode != "llm":  # deterministic report: assess the prior
-        cls = IncidentClass(final.incident_class)
-        others = [c for c in IncidentClass if c != cls]
-        verdict = assess(cls, others, battery)
-        return {
-            "prior": {
-                "class": cls.value,
-                "level": verdict.level,
-                "refutations": list(verdict.refutations),
-                "confirmations": list(verdict.confirmations),
-            }
-        }, verdict.level
-    levels: dict[str, dict[str, object]] = {}
-    for h in report.hypotheses:
-        rivals = [r.incident_class for r in report.hypotheses if r.key != h.key]
-        verdict = assess(h.incident_class, rivals, battery)
-        levels[h.key] = {
-            "class": h.incident_class.value,
+    version = state["facts"].battery_version
+
+    def entry(cls: IncidentClass, verdict: Assessment) -> dict[str, object]:
+        item: dict[str, object] = {
+            "class": cls.value,
             "level": verdict.level,
             "refutations": list(verdict.refutations),
             "confirmations": list(verdict.confirmations),
         }
+        if version >= 2:  # v1 reports stay byte-identical for replay (ADR-0026 §5)
+            item["untested"] = list(verdict.untested)
+        return item
+
+    if report is None or final.mode != "llm":  # deterministic report: assess the prior
+        cls = IncidentClass(final.incident_class)
+        others = [c for c in IncidentClass if c != cls]
+        verdict = assess(cls, others, battery, version)
+        return {"prior": entry(cls, verdict)}, verdict.level
+    levels: dict[str, dict[str, object]] = {}
+    for h in report.hypotheses:
+        rivals = [r.incident_class for r in report.hypotheses if r.key != h.key]
+        levels[h.key] = entry(h.incident_class, assess(h.incident_class, rivals, battery, version))
     chosen = levels.get(report.conclusion_key or "")
     return levels, str(chosen["level"]) if chosen else "hypothesis"
 
@@ -253,11 +258,11 @@ def build(tools: Tools) -> Any:  # noqa: PLR0915 - the graph is one readable uni
         facts = state["facts"]
         localization = localize(facts, tools.codeintel)
         builder, candidates = gather_evidence(facts, localization, tools.codeintel)
-        battery = evaluate(battery_input(facts, localization))
+        battery = evaluate(battery_input(facts, localization), facts.battery_version)
         builder.add(
             "prediction_result",
             "System prediction battery (deterministic)",
-            render_battery(battery),
+            render_battery(battery, facts.battery_version),
             "system",
             "predictions",
         )
@@ -316,7 +321,12 @@ def build(tools: Tools) -> Any:  # noqa: PLR0915 - the graph is one readable uni
         chosen = next((h for h in report.hypotheses if h.key == report.conclusion_key), None)
         if chosen is not None:
             rivals = [h.incident_class for h in report.hypotheses if h.key != chosen.key]
-            verdict = assess(chosen.incident_class, rivals, state.get("battery", ()))
+            verdict = assess(
+                chosen.incident_class,
+                rivals,
+                state.get("battery", ()),
+                state["facts"].battery_version,
+            )
             if verdict.level == "refuted":
                 result.errors.append(
                     f"conclusion {chosen.key} is refuted by the system "
@@ -611,6 +621,9 @@ def build(tools: Tools) -> Any:  # noqa: PLR0915 - the graph is one readable uni
                 ),
                 levels=levels,
                 evidence_level=level,
+                battery_version=(
+                    state["facts"].battery_version if state["facts"].battery_version >= 2 else None
+                ),
             )
         }
 
@@ -739,6 +752,13 @@ async def investigate(
     """
     _tracing_off()  # re-asserted per run: the environment may have changed since import
     record = Transcript(facts=facts_to_json(facts))
+    if replay is not None and replay.facts:
+        recorded = int(replay.facts.get("battery_version", 1))
+        if recorded != facts.battery_version:
+            cause = ReplayDivergence(
+                f"battery mismatch: recorded v{recorded}, requested v{facts.battery_version}"
+            )
+            raise InvestigationInterrupted(cause, None, replay) from cause
     if model is not None:
         provider = RecordingProvider(model.provider, record, replay, strict=strict)
         model = replace(model, provider=provider)

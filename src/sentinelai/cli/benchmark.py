@@ -12,7 +12,9 @@ from rich.markup import escape
 from sentinelai.apps.benchmark import (
     BenchmarkError,
     RunConfig,
+    load_results,
     load_scenarios,
+    result_name,
     run_scenario,
     validate_scenario,
     write_results,
@@ -65,6 +67,9 @@ def bench_run(
     scenarios: ScenarioDir = Path("benchmarks/scenarios"),
     only: Only = None,
     out: Annotated[Path, typer.Option(help="Where to write results.")] = Path("benchmarks/results"),
+    resume: Annotated[
+        Path | None, typer.Option(help="Continue an interrupted run from its results JSON.")
+    ] = None,
 ) -> None:
     """Run the benchmark and write JSON and Markdown results."""
     settings = Settings()
@@ -80,8 +85,14 @@ def bench_run(
         f"running {len(selected)} scenario(s) with "
         f"{config.provider or 'no model'} {config.model or ''}"
     )
-    results = []
+    results = load_results(resume) if resume else []
+    done = {r.id for r in results if r.status == "ok"}
+    results = [r for r in results if r.id in done]
+    name = resume.stem if resume else result_name(config)
     for scenario in selected:
+        if scenario.id in done:
+            console.print(f"- {scenario.id} already done")
+            continue
         console.print(f"- {scenario.id} {escape(scenario.title)}")
         result = run_scenario(scenario, settings, config, log=console.print)
         verdict = {True: "correct", False: "not correct", None: "n/a"}[result.fix_correct]
@@ -95,5 +106,6 @@ def bench_run(
         )
         console.print(f"  -> {escape(status)} [{result.seconds:.0f}s]")
         results.append(result)
-    json_path, md_path = write_results(results, config, out)
+        write_results(results, config, out, name)  # kept up to date: an interruption loses nothing
+    json_path, md_path = write_results(results, config, out, name)
     console.print(f"\nresults: {md_path}\nraw data: {json_path}")

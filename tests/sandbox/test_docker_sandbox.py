@@ -103,6 +103,7 @@ def test_prepare_is_cached_per_revision(sandbox: tuple[DockerSandbox, str]) -> N
     assert box.prepare("f" * 40, _archive(), PYTHON_SETUP) == env
 
 
+@pytest.mark.gvisor
 @pytest.mark.skipif(RUNTIME != "runsc", reason="only when the gVisor runtime is selected")
 def test_gvisor_is_the_kernel(sandbox: tuple[DockerSandbox, str]) -> None:
     box, env = sandbox

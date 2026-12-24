@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from sentinelai.apps.benchmark import _citation_stats
 from sentinelai.domain.enums import IncidentClass
 from sentinelai.domain.remediation import SandboxError, SandboxResult
 from sentinelai.services.codeintel import CodeIntel
@@ -183,6 +184,9 @@ async def test_conclusion_refuted_by_the_battery_is_rejected(repo: Any) -> None:
     results = {r["query"]: r["result"] for r in outcome.report.battery}
     assert results["release_correlated(primary_fp)"] == "true"
     assert results["in_suspect_range(top_in_app_frame)"] == "true"
+    # The benchmark counts battery-refuted reports as rejected, like the graph does.
+    _, _, reports, rejected = _citation_stats(outcome.transcript, outcome)
+    assert (reports, rejected) == (2, 2)
 
 
 async def test_report_carries_battery_and_levels(repo: Any) -> None:
@@ -283,3 +287,61 @@ async def test_tracing_cannot_be_switched_on_by_the_environment(
     import os  # noqa: PLC0415
 
     assert os.environ["LANGSMITH_TRACING"] == "false"
+
+
+# --------------------------------------------------------------- battery versions (ADR-0026)
+
+
+def _as_recorded_before_v2(transcript: Transcript) -> Transcript:
+    """A transcript as 0.2.0-dev recorded it: facts without battery_version or history."""
+    data = transcript.to_json()
+    data["facts"] = {
+        k: v for k, v in data["facts"].items() if k not in ("battery_version", "history")
+    }
+    return Transcript.from_json(data)
+
+
+async def test_v1_transcript_replays_identically_under_v1(repo: Any) -> None:
+    original = await investigate(replace(facts(repo), battery_version=1),
+                                 codeintel=CodeIntel(repo.mirror),
+                                 model=choice(FakeModel(GOOD, REPRO, FIX)),
+                                 sandbox=settings(FakeSandbox()))  # fmt: skip
+    old = _as_recorded_before_v2(original.transcript)
+    restored = facts_from_json(old.facts)
+    assert restored.battery_version == 1  # no version field: recorded before v2
+    replayed = await investigate(restored, codeintel=CodeIntel(repo.mirror),
+                                 model=choice(FakeModel()), sandbox=settings(NoSandbox()),
+                                 replay=old, strict=True)  # fmt: skip
+    assert replayed.report.to_json() == original.report.to_json()
+    # A v1 report has exactly the pre-v2 shape: no version key, no "untested" lists.
+    assert "battery_version" not in replayed.report.to_json()
+    assert all("untested" not in level for level in (replayed.report.levels or {}).values())
+
+
+async def test_v1_transcript_cannot_replay_under_v2(repo: Any) -> None:
+    """Why the version is kept: the battery text is part of the model prompt."""
+    original = await investigate(replace(facts(repo), battery_version=1),
+                                 codeintel=CodeIntel(repo.mirror),
+                                 model=choice(FakeModel(GOOD, FIX)))  # fmt: skip
+    old = _as_recorded_before_v2(original.transcript)
+    as_v2 = replace(facts_from_json(old.facts), battery_version=2)
+    with pytest.raises(InvestigationInterrupted) as stopped:
+        await investigate(as_v2, codeintel=CodeIntel(repo.mirror), model=choice(FakeModel()),
+                          replay=old, strict=True)  # fmt: skip
+    assert isinstance(stopped.value.cause, ReplayDivergence)
+    assert "recorded v1, requested v2" in str(stopped.value.cause)
+
+
+async def test_v2_report_states_its_version_and_untested_predictions(repo: Any) -> None:
+    outcome = await investigate(facts(repo), codeintel=CodeIntel(repo.mirror),
+                                model=choice(FakeModel(GOOD, REPRO, FIX)),
+                                sandbox=settings(FakeSandbox()))  # fmt: skip
+    report = outcome.report
+    assert report.battery_version == 2
+    assert outcome.transcript.facts["battery_version"] == 2
+    assert all("untested" in level for level in (report.levels or {}).values())
+    replayed = await investigate(facts_from_json(outcome.transcript.facts),
+                                 codeintel=CodeIntel(repo.mirror),
+                                 model=choice(FakeModel()), sandbox=settings(NoSandbox()),
+                                 replay=outcome.transcript, strict=True)  # fmt: skip
+    assert replayed.report.to_json() == report.to_json()

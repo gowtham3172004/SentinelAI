@@ -307,16 +307,26 @@ def run_in_deployment() -> None:
     raise typer.Exit(_run_compose(directory, "exec", "-T", "worker", "sentinelai", *sys.argv[1:]))
 
 
+def _local_url(directory: Path) -> str:
+    port = os.environ.get("SENTINELAI_INGEST_PORT")
+    env = directory / ".env"
+    if port is None and env.is_file():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            key, _, value = line.partition("=")
+            if key.strip() == "SENTINELAI_INGEST_PORT":
+                port = value.split("#", 1)[0].strip().strip("\"'")
+    port = port or "8090"
+    if not (port.isascii() and port.isdigit() and len(port) <= 5 and 1 <= int(port) <= 65535):
+        raise _fail("SENTINELAI_INGEST_PORT must be a port from 1 to 65535", 2)
+    return f"http://127.0.0.1:{int(port)}"
+
+
 def up_cmd(directory: DirOption = Path(DEPLOY_DIR)) -> None:
     """Start (or update) Sentinel from the deployment folder."""
     code = _run_compose(directory, "up", "-d", "--wait")
     if code != 0:
         raise _fail("docker compose up failed (see above)", code)
-    port = "8090"
-    for line in (directory / ".env").read_text(encoding="utf-8").splitlines():
-        if line.startswith("SENTINELAI_INGEST_PORT="):
-            port = line.split("=", 1)[1].strip() or port
-    console.print(f"\n[green]Sentinel is running[/green] on http://127.0.0.1:{port}")
+    console.print(f"\n[green]Sentinel is running[/green] on {_local_url(directory)}")
     console.print("Send your logs:   sentinelai ship path/to/app.log --follow")
     console.print("Reports:          sentinelai incidents   then   sentinelai report INC-1000")
 
@@ -344,8 +354,8 @@ def ship_cmd(
     ] = False,
     service: Annotated[str | None, typer.Option(help="Default: from sentinel.yaml.")] = None,
     url: Annotated[
-        str, typer.Option(envvar="SENTINELAI_URL", help="Sentinel's URL.")
-    ] = "http://127.0.0.1:8090",
+        str | None, typer.Option(envvar="SENTINELAI_URL", help="Default: local deployment URL.")
+    ] = None,
     token: Annotated[
         str | None,
         typer.Option(envvar="SENTINELAI_INGEST_TOKEN", help="Ingest token.", show_default=False),
@@ -369,6 +379,7 @@ def ship_cmd(
     def sent(source: str, count: int) -> None:
         console.print(f"sent {count} record(s) from {source}")
 
+    url = url or _local_url(directory)
     shipper = Shipper(url, token, service=service, on_sent=sent)
     if follow:
         console.print(f"following {', '.join(map(str, files))} -> {url} (Ctrl+C to stop)")

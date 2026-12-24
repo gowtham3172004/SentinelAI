@@ -157,3 +157,48 @@ def test_summary_and_results_files(tmp_path: Path) -> None:
     table = md_path.read_text()
     assert "| PY-01 | python | code | regression_from_release | yes |" in table
     assert "error: boom" in table
+
+
+def test_results_can_be_reloaded_to_resume_a_run(tmp_path: Path) -> None:
+    from sentinelai.apps.benchmark import load_results, result_name  # noqa: PLC0415
+
+    config = RunConfig("gemini", "m/x")
+    name = result_name(config)
+    assert name.endswith("-gemini-m_x")
+    first = [Result("PY-01", "python", "code", "a", class_correct=True)]
+    json_path, _ = write_results(first, config, tmp_path, name)
+    write_results([*first, Result("GO-01", "go", "code", "b")], config, tmp_path, name)
+    reloaded = load_results(json_path)  # the same file, rewritten after every scenario
+    assert [r.id for r in reloaded] == ["PY-01", "GO-01"]
+    assert reloaded[0].class_correct is True
+
+
+def _battery(level: str, wrong: int, untested: int = 0) -> dict[str, object]:
+    return {"truth_class": "code_defect", "truth_level": level, "truth_refutations": [],
+            "truth_confirmations": [], "truth_untested": ["q"] * untested,
+            "wrong_refuted": ["infrastructure"] * wrong, "wrong_total": 6,
+            "results": {}}  # fmt: skip
+
+
+def test_battery_comparison_is_summarised_per_version(tmp_path: Path) -> None:
+    """ADR-0026: v1 and v2 on the same facts, independent of whether the model run finished."""
+    results = [
+        Result("PY-05", "python", "code", "a",
+               battery={"v1": _battery("refuted", 4), "v2": _battery("hypothesis", 3, 2)}),
+        Result("PY-01", "python", "code", "b", status="error", error="rate limited",
+               battery={"v1": _battery("supported", 5), "v2": _battery("supported", 5, 1)}),
+        Result("GO-01", "go", "code", "c", status="error", error="no trace"),  # never triggered
+    ]  # fmt: skip
+    summary = summarize(results, RunConfig(None, None))
+    assert summary["battery_v1_true_cause_refuted"] == "1/2"
+    assert summary["battery_v2_true_cause_refuted"] == "0/2"
+    assert summary["battery_v1_true_cause_supported"] == "1/2"
+    assert summary["battery_v2_wrong_classes_refuted"] == "8/12 (67%)"
+    assert summary["battery_v1_wrong_classes_refuted"] == "9/12 (75%)"
+    assert summary["battery_v2_true_cause_untested_predictions"] == "3 across 2 scenarios"
+    assert summary["completed"] == 1  # model metrics still count completed runs only
+    json_path, md_path = write_results(results, RunConfig(None, None), tmp_path)
+    assert "| PY-05 | code_defect | refuted | hypothesis | 4/6 | 3/6 | 2 |" in md_path.read_text()
+    from sentinelai.apps.benchmark import load_results  # noqa: PLC0415
+
+    assert load_results(json_path)[0].battery["v2"]["truth_level"] == "hypothesis"

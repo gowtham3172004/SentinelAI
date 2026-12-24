@@ -22,6 +22,8 @@ from pydantic import SecretStr
 from typer.testing import CliRunner
 
 import democtl
+from sentinelai.adapters.db import investigations as investigation_store
+from sentinelai.adapters.db.session import tenant_transaction
 from sentinelai.adapters.db.telemetry_store import PgTelemetryStore
 from sentinelai.apps.worker import run_worker
 from sentinelai.cli.main import app
@@ -141,6 +143,27 @@ def test_s01_worker_investigates_reports_and_notifies(
     assert report["code_patch_appropriate"] is True
     assert report["bundle_sha256"] == bundle_sha
     assert "Roll back v1.1.0" in report["recommended_action"]
+    # Battery v2 (ADR-0026): the release regression is not refuted, and the report says which
+    # battery tested it.
+    assert report["battery_version"] == 2
+    assert report["evidence_level"] != "refuted"
+    battery = {r["query"]: r["result"] for r in report["battery"]}
+    assert battery["release_correlated(primary_fp)"] == "true"
+
+    # History comes from existence checks over all release events, not the release window:
+    # with a 1-minute window neither deploy is loaded, yet deploy history still exists.
+    monkeypatch.setattr(investigation_store, "RELEASE_WINDOW", "1 minute")
+    with psycopg.connect(db_url) as conn, tenant_transaction(conn, tenant_id, role="r_orch"):
+        found = investigation_store.find_incident(conn, incident["id"])
+        assert found is not None
+        facts = investigation_store.load_facts(conn, found[0])
+    assert facts is not None
+    assert facts.history is not None
+    assert not [r for r in facts.releases if r.kind == "deploy"]
+    assert facts.history.deploys_recorded is True
+    assert facts.history.config_changes_recorded is False
+    assert facts.history.latency_baseline_samples > 0  # demo requests carry durations
+    assert facts.history.latency_incident_samples > 0
 
     # The evidence bundle is frozen: the orchestrator role cannot change it.
     with psycopg.connect(db_url) as conn:
@@ -222,6 +245,7 @@ def test_s33_outage_report_recommends_no_code_change(
     replayed = runner.invoke(app, ["replay", incident["id"]])  # AT-WF-06, from the transcript
     assert replayed.exit_code == 0, replayed.output
     assert "identical" in replayed.output
+    assert "prediction battery v2 (as recorded)" in replayed.output
     idle = runner.invoke(app, ["worker", "--once"])
     assert idle.exit_code == 0, idle.output
     assert "worker stopped" in idle.output
