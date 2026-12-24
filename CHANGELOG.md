@@ -72,6 +72,9 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Existing deployments can add local Docker access with `sentinelai deploy enable-sandbox` while keeping their Compose configuration and credentials.
+- Battery v2 checks deployment history around a recurring fingerprint's first occurrence even when that occurrence predates the incident timeline.
+
 - `ship` follows the local deployment port unless a URL is supplied. Incidents without a route use the service name in their title.
 - JSON extraction no longer cuts an object short when a code fence appears inside a JSON string (found by property-based testing).
 - LangSmith tracing is forced off on every investigation, not only at import.

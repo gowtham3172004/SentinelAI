@@ -29,6 +29,8 @@ sentinelai up                # starts PostgreSQL, the ingest API, the detector a
 
 The bundle creates one unprivileged database login per service: `sentinel_telemetry` for ingest and detection, `sentinel_worker` for investigations. Each service also switches to its group role in every transaction.
 
+The repository's root `docker-compose.yml` is for development only. Its services connect as the database administrator and switch roles per transaction. Use the generated deployment bundle with dedicated logins on a server.
+
 ## 2. Describe your project: `sentinel.yaml`
 
 Run `sentinelai init` in your project's folder. It detects the language, your code folders and the git remote, and writes a commented `sentinel.yaml` to check and commit. A fuller example (Appendix C.1 of the design has the full schema):
@@ -104,7 +106,9 @@ request.headers.Authorization = "Bearer ${SENTINELAI_INGEST_TOKEN}"
     Header Authorization Bearer ${SENTINELAI_INGEST_TOKEN}
 ```
 
-Retries are safe. A batch with the same `Idempotency-Key` header, or, without one, the same body, is counted once.
+For HTTP log ingestion, use a unique `Idempotency-Key` for each logical batch and reuse it on retries. Deduplication is scoped to tenant and source. Without a key, Sentinel hashes the request body, so two intentional byte-identical batches count only once. The OTLP endpoint always uses a body hash.
+
+The `retention_purge` function leaves `ingest_batches` records in place even after raw logs expire. Keys remain in use and the table grows with distinct batches. Account for this when planning database capacity.
 
 ### c) Ship a log file (simplest; any project, any format)
 
@@ -117,9 +121,9 @@ This works with **plain-text logs** as well as JSON:
 - Multi-line stack traces become one record carrying the exception type, message and the full trace. Supported: Python `Traceback`, Java/Kotlin (`at ...`, `Caused by:`), Node.js (`Error: ...` with `at ...`) and Go `panic:`.
 - `--follow` keeps sending new lines and survives log rotation; `--from-start` also sends what is already in the file.
 - The ingest token is read from `sentinel-deploy/.env`. To ship to a remote Sentinel, set `SENTINELAI_URL` and `SENTINELAI_INGEST_TOKEN`.
-- Batches carry an idempotency key, and failures are retried, so nothing is lost or counted twice.
+- The shipper reuses each batch's idempotency key on retries so the receiver can recognize repeat deliveries.
 
-On a server with direct database access you can also tail with `sentinelai ingest file app.jsonl --follow --target-config sentinel.yaml`. It stores a cursor with each batch, so restarts resume exactly where they stopped.
+On a server with direct database access you can also tail with `sentinelai ingest file app.jsonl --follow --target-config sentinel.yaml`. Each batch saves its file position. Run **one active file reader per source** to prevent overlapping reads. The default source uses only the filename. For paths such as `billing/app.jsonl` and `orders/app.jsonl`, give each reader a distinct, stable name with `--source billing-log` and `--source orders-log`.
 
 ## 4. Send release and config events from CI/CD
 
@@ -134,11 +138,11 @@ sentinelai send-deploy --version "$VERSION"
 sentinelai send-deploy --version "$VERSION" --kind config_change --changed-key PAYMENT_TIMEOUT_S
 ```
 
-GitHub Actions example:
+In GitHub Actions, install the same CLI revision on the runner and check out your application with its `sentinel.yaml` before this step.
 
 ```yaml
 - name: Tell Sentinel about the deploy
-  run: uvx --from git+https://github.com/gowtham3172004/SentinelAI sentinelai send-deploy --version "${{ github.ref_name }}"
+  run: sentinelai send-deploy --version "$GITHUB_REF_NAME"
   env:
     SENTINELAI_URL: ${{ vars.SENTINELAI_URL }}
     SENTINELAI_RELEASE_WEBHOOK_SECRET: ${{ secrets.SENTINELAI_RELEASE_WEBHOOK_SECRET }}
@@ -244,8 +248,8 @@ sentinelai investigate INC-1000         # investigate again now
 
 ## 6. Operating at scale
 
-- **Storage scales with problems, not traffic.** Every record updates the 10 s aggregates, but raw rows are kept only for warnings, errors, 5xx responses and a deterministic sample. Run `SELECT retention_purge(now() - interval '7 days')` as `r_maint` daily.
-- **Ingestion is stateless and idempotent:** run several `sentinel-ingest` replicas behind a load balancer.
+- **Storage.** Every record updates the 10 s aggregates, but raw rows are kept only for warnings, errors, 5xx responses and a deterministic sample. Run `SELECT retention_purge(now() - interval '7 days')` as `r_maint` daily. Monitor batch deduplication storage separately.
+- **HTTP ingestion.** Multiple HTTP replicas can share a database behind a load balancer. File ingestion still requires a single reader per source.
 - **Detection runs as one process per deployment.** It is replay-safe: a restarted detector reaches the same decisions, and re-running a tick changes nothing.
 - **Defaults:**
   - 5xx ratio above max(5%, baseline + 4σ) with at least 20 requests in 30 s.

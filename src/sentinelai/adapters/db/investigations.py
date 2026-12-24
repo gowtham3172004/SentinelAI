@@ -13,6 +13,7 @@ from sentinelai.adapters.db import queue
 from sentinelai.adapters.db.incident_code import load_incident_code
 from sentinelai.domain.enums import IncidentClass
 from sentinelai.domain.investigation import EvidenceBundle, FinalReport, render_markdown
+from sentinelai.domain.predictions import WITHIN
 from sentinelai.services.investigation import (
     FingerprintFact,
     HistoryFacts,
@@ -124,10 +125,25 @@ def load_facts(conn: psycopg.Connection, incident_id: UUID) -> IncidentFacts | N
             " WHERE e.service_id = f.service_id AND e.fingerprint = f.fingerprint "
             " AND e.frames IS NOT NULL ORDER BY e.ts DESC LIMIT 1) "
             "FROM incident_fingerprints i JOIN fingerprints f ON f.fingerprint = i.fingerprint "
-            "AND f.service_id = %s WHERE i.incident_id = %s ORDER BY f.occurrences DESC LIMIT 10",
+            "AND f.service_id = %s WHERE i.incident_id = %s "
+            "ORDER BY f.occurrences DESC, f.fingerprint LIMIT 10",
             (service_id, incident_id),
         ).fetchall()
     ]
+
+    # The most frequent fingerprint can predate the incident timeline by days.
+    # Freeze its correlation evidence separately, without changing the timeline or suspect.
+    primary_deploy_at = None
+    if fingerprints and history.deploys_recorded:
+        first = fingerprints[0].first_seen
+        match = conn.execute(
+            "SELECT occurred_at FROM release_events WHERE service_id = %s "
+            "AND kind IN ('deploy', 'rollback') AND occurred_at BETWEEN %s AND %s "
+            "ORDER BY occurred_at DESC LIMIT 1",
+            (service_id, first - WITHIN, min(first, detected_at)),
+        ).fetchone()
+        if match:
+            primary_deploy_at = match[0]
 
     def fact(r: Any, kind: str = "deploy") -> ReleaseFact | None:
         return ReleaseFact(kind, r.version, r.occurred_at, r.git_sha) if r else None
@@ -153,6 +169,7 @@ def load_facts(conn: psycopg.Connection, incident_id: UUID) -> IncidentFacts | N
         fingerprints=tuple(fingerprints),
         frames=code.fingerprints if code else (),
         history=history,
+        primary_deploy_at=primary_deploy_at,
     )
 
 

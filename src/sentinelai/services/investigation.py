@@ -140,6 +140,7 @@ class IncidentFacts:
     # The prediction battery this run uses. Transcripts made before v2 have no such field and
     # are read back as v1, so they replay exactly (ADR-0026 §5).
     battery_version: int = BATTERY_VERSION
+    primary_deploy_at: datetime | None = None  # v2 correlation outside the incident timeline
 
 
 @dataclass(frozen=True)
@@ -255,9 +256,13 @@ def battery_input(facts: IncidentFacts, localization: Localization | None) -> Ba
             top = m.file_changed_in_range or m.function_changed_in_range
     latency = [s for s in facts.signals if s.kind == "LATENCY" and s.baseline]
     ratio = max((s.observed or 0) / (s.baseline or 1) for s in latency) if latency else None
+    deploys = [r.at for r in facts.releases if r.kind in ("deploy", "rollback")]
+    match = facts.primary_deploy_at
+    if facts.battery_version >= 2 and match is not None and match not in deploys:
+        deploys.append(match)
     return BatteryInput(
         first_error=facts.first_seen,
-        deploys=[r.at for r in facts.releases if r.kind in ("deploy", "rollback")],
+        deploys=deploys,
         config_changes=[r.at for r in facts.releases if r.kind == "config_change"],
         primary_first_seen=primary.first_seen if primary else None,
         primary_exception=primary.exception_type if primary else None,
@@ -441,6 +446,7 @@ def facts_from_json(data: Mapping[str, Any]) -> IncidentFacts:
             tuple(raw.get("changed_keys") or ()),
         )
 
+    primary_deploy = data.get("primary_deploy_at")
     return IncidentFacts(
         incident_id=data["incident_id"],
         public_id=data["public_id"],
@@ -488,4 +494,5 @@ def facts_from_json(data: Mapping[str, Any]) -> IncidentFacts:
         ),
         history=HistoryFacts(**data["history"]) if data.get("history") else None,
         battery_version=int(data.get("battery_version", 1)),  # absent: recorded before v2
+        primary_deploy_at=when(primary_deploy) if primary_deploy else None,
     )

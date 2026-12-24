@@ -70,6 +70,8 @@ These queries stay `false` when the history exists but shows no recent change: t
 
 Release events are never pruned, so a deploy recorded weeks earlier still counts as history.
 
+**Recurring fingerprints.** The primary fingerprint may have first appeared before the incident timeline starts. The loader also looks up the latest deployment or rollback in the inclusive 30 minutes leading up to that first occurrence, capped at detection. It records the matching timestamp as `primary_deploy_at` for v2 replay. This does not change the incident timeline or the suspected release. Older transcripts without the field continue to use their recorded events.
+
 **Minimum evidence for `metric_shift`.** A comparison needs at least `MIN_LATENCY_SAMPLES = 50` request durations in **each** of two windows:
 - the **baseline window:** the hour before the first error;
 - the **incident window:** from the first error to detection.

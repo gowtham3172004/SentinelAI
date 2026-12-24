@@ -1,6 +1,6 @@
 # Deploying Sentinel AI
 
-This guide runs Sentinel on one Linux host with Docker Compose, using the image published on GitHub Container Registry. That covers small teams and large production estates alike. Sentinel's load is your log volume, and one host with PostgreSQL handles millions of log lines a day. To connect your services afterwards, see [connecting-your-project.md](connecting-your-project.md).
+This guide runs Sentinel on one Linux host with Docker Compose. For the 0.2.0 preview, [install the CLI and build the image from the same checkout](../../README.md#get-started) on the deployment host. Test with your expected log volume before choosing host capacity. See [connecting-your-project.md](connecting-your-project.md) for ingestion options.
 
 ## What you get
 
@@ -26,7 +26,7 @@ This guide runs Sentinel on one Linux host with Docker Compose, using the image 
 
 ## 1. Configure
 
-On the server (or your laptop), with the CLI installed (`uv tool install git+https://github.com/gowtham3172004/SentinelAI`), run this in a folder that has your project's `sentinel.yaml`:
+For a new deployment, run this in the folder containing your project's `sentinel.yaml`:
 
 ```sh
 sentinelai deploy init        # writes sentinel-deploy/: compose.yaml, .env, .gitignore
@@ -159,7 +159,7 @@ SENTINELAI_SMTP_TO=oncall@example.com, lead@example.com
 
 Each new incident sends a short notice. When the investigation finishes, a full report follows: summary, root cause, relevant code, hypotheses with evidence, reproduction and the suggested fix with its verification status. Every mail has HTML and plain-text parts.
 
-**Sandbox.** To reproduce failures and verify fixes before you see them, read [sandbox.md](sandbox.md).
+**Sandbox.** For local Docker on a trusted host, use `sentinelai deploy init --sandbox` only on first setup. On an existing installation use `sentinelai deploy enable-sandbox` to preserve configuration and credentials. Read [sandbox.md](sandbox.md) for the required project setting, host privileges and remote Docker option.
 
 **Notifications.** Set `SENTINELAI_WEBHOOK_URL`. Slack and Discord URLs get chat messages; any other HTTPS URL gets JSON signed with `SENTINELAI_WEBHOOK_SECRET`, if set. To check:
 
@@ -176,6 +176,6 @@ sentinelai notify-test
 | Shippers get `401` | Wrong bearer token, or the reverse proxy strips the `Authorization` header |
 | Release events get `401 stale or future timestamp` | CI clock skew above 5 minutes; sync time (NTP) |
 | `set SENTINELAI_... in .env` when starting | A required value is empty in `sentinel-deploy/.env` (`sentinelai deploy init` fills them all) |
-| `manifest unknown` / pull denied for the image | The release image is not published yet: build it once, `docker build -t ghcr.io/gowtham3172004/sentinelai:0.2.0 https://github.com/gowtham3172004/SentinelAI.git#main` |
+| `manifest unknown` / pull denied for the image | [Build the preview image locally](../../README.md#get-started) using the same Docker daemon as Compose. |
 | Reports say "no repository configured" | Add `repository.url` to `sentinel.yaml` |
 | Reports say "model unavailable" | Wrong key or model name: check with `sentinelai providers probe <provider> -m <model>` |

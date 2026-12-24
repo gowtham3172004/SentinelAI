@@ -1,14 +1,13 @@
 # Sentinel AI
 
 [![ci](https://github.com/gowtham3172004/SentinelAI/actions/workflows/ci.yml/badge.svg)](https://github.com/gowtham3172004/SentinelAI/actions/workflows/ci.yml)
-[![release](https://img.shields.io/github/v/release/gowtham3172004/SentinelAI?include_prereleases)](https://github.com/gowtham3172004/SentinelAI/releases)
 [![licence](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
 
 **Sentinel AI watches your project's logs and code. When something breaks, it investigates, finds the relevant code, explains the root cause with evidence, and suggests a fix. Optionally, it verifies the fix in a sandbox first.**
 
 Reports arrive by **email**, Slack, Discord or webhook, and in the CLI.
 
-> **Status: pre-1.0 (0.2.0).** Every component is tested (unit, database, sandbox and end-to-end tests), and investigation quality is measured on a [24-scenario benchmark](benchmarks/README.md) with real models. It has not been run in a real production environment yet. Read [Limitations](#limitations) before relying on it.
+> **0.2.0 preview.** Install from source while [PR #9](https://github.com/gowtham3172004/SentinelAI/pull/9) is under review. The [24-scenario benchmark](benchmarks/README.md) covers small test projects. Read the [limitations](#limitations) before using Sentinel with production logs.
 
 | | Supported |
 |---|---|
@@ -24,28 +23,30 @@ deploys┘                         └─► relevant code ───────
                                                                       email / Slack / CLI ◄───┘
 ```
 
-## Get started in 5 minutes
+## Get started
 
-You need Docker, and Python 3.12 with [uv](https://docs.astral.sh/uv/).
+You need Git, Python 3.12, [uv](https://docs.astral.sh/uv/) and Docker with Compose. Run these commands from a directory outside the project you want to monitor. The CLI and service image use the same checkout.
 
 ```sh
-# Use main after M6 merges. To try the open PR, use m6/validation-benchmark.
-ref=main
-uv tool install "git+https://github.com/gowtham3172004/SentinelAI@$ref"
-# Build the matching image before 'up' until the first image is published.
-docker build -t ghcr.io/gowtham3172004/sentinelai:0.2.0 "https://github.com/gowtham3172004/SentinelAI.git#$ref"
+git clone --depth 1 --branch m6/validation-benchmark https://github.com/gowtham3172004/SentinelAI.git
+uv tool install --python 3.12 ./SentinelAI
+docker build -t ghcr.io/gowtham3172004/sentinelai:0.2.0 ./SentinelAI
+sentinelai version
+```
 
-cd your-project
-sentinelai init                 # 2. writes sentinel.yaml (detects language, code folders, git remote)
-sentinelai deploy init          # 3. writes sentinel-deploy/ with fresh secrets
-sentinelai up                   # 4. starts Sentinel (PostgreSQL, API, detector, worker)
+After PR #9 merges, use `--branch main`. For a new deployment, change to your application's directory and replace the example log path with your own.
 
-sentinelai ship logs/app.log --follow    # 5. send your logs (plain text or JSON)
+```sh
+sentinelai init                 # writes sentinel.yaml
+sentinelai deploy init          # first setup only. Add --sandbox for local Docker access.
+sentinelai up                   # starts PostgreSQL, API, detector and worker
+
+sentinelai ship logs/app.log --follow    # send new lines (plain text or JSON)
 ```
 
 For a different local port, set `SENTINELAI_INGEST_PORT=9123` in `sentinel-deploy/.env` before `up`. Both `up` and `ship` use that port. For a remote server, pass `ship --url https://sentinel.example.org` or set `SENTINELAI_URL`.
 
-That's it. When errors spike, Sentinel opens an incident, investigates it, and sends you the report:
+Add `--from-start` to include existing lines with `--follow`. When errors spike, open another terminal in the same project and use the incident ID from the list to read the report.
 
 ```sh
 sentinelai incidents list
@@ -61,7 +62,7 @@ Open `sentinel-deploy/.env`, fill in what you want, then run `sentinelai up` aga
 | **AI root cause and suggested fix** | `SENTINELAI_LLM_PROVIDER`, `SENTINELAI_LLM_MODEL` and the provider's key |
 | **Email reports** with evidence and the fix | `SENTINELAI_SMTP_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_FROM`, `_TO` |
 | **Slack / Discord / webhook** messages | `SENTINELAI_WEBHOOK_URL` |
-| **Fix verified in a sandbox** | `sandbox: enabled: true` in `sentinel.yaml`, then `sentinelai deploy init --sandbox --force` ([guide](docs/guides/sandbox.md)) |
+| **Fix verified in a sandbox** | Set `enabled: true` under `sandbox` in `sentinel.yaml`. For an existing deployment on a trusted local Docker host, run `sentinelai deploy enable-sandbox`, then `sentinelai up`. [Sandbox guide](docs/guides/sandbox.md) |
 
 `sentinelai notify-test` checks your email and webhook settings.
 
@@ -77,7 +78,7 @@ Without an AI model, reports use deterministic classification, a timeline and an
 
 ## Production projects
 
-The same five steps run Sentinel on a server; [deploying.md](docs/guides/deploying.md) covers TLS, backups and upgrades. For a production service:
+The [deployment guide](docs/guides/deploying.md) covers TLS, backups and upgrades. For a production service:
 - **Logs:** use your existing log pipeline (OpenTelemetry Collector, Vector, Fluent Bit) instead of `ship`. Copy-paste configs are in [connecting-your-project.md](docs/guides/connecting-your-project.md).
 - **Deploys:** add one line to CI after each deploy, so Sentinel knows which release and commit is live:
 
@@ -130,7 +131,7 @@ These are small, controlled projects, so treat the numbers as a sanity check, no
 - **Sandbox isolation has limits.**
   - Test runs have no network, no Linux capabilities, resource limits and a timeout.
   - **Dependency setup runs with network access** and executes your project's install scripts, as your CI does.
-  - Giving the worker the host's Docker socket (`deploy init --sandbox`) is root-equivalent on that host.
+  - Giving the worker the host's Docker socket grants root-equivalent access on that host.
   - For code you don't trust, use a separate Docker host. The gVisor option exists but has **not** been tested yet. See [sandbox.md](docs/guides/sandbox.md).
 - **Language coverage:** function-level matching is Python only. Other languages map at file and line level.
 - **One service per incident:** cross-service correlation is not implemented.

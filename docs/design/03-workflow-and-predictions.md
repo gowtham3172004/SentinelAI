@@ -103,6 +103,7 @@ Predictions are **JSON abstract syntax trees** validated by a Pydantic discrimin
 >
 > v2 changes the following:
 > - **Separate columns:** `code_defect` and `regression_from_release` get their own columns. Only a regression predicts a preceding deploy (`release_correlated`: · for code_defect, T for regression).
+> - **Historical correlation:** Check the 30 minutes ending at the primary fingerprint's first occurrence, even when it predates the two-hour incident timeline. Freeze the matching deploy or rollback timestamp with the facts for replay.
 > - **Soft expectation:** `in_suspect_range(top in_app frame)` becomes *soft* (`t`) for both. A true result supports a code cause; a false result does not contradict it, because a release that renames a field crashes an unchanged caller.
 > - **Missing evidence is `insufficient_data`, not `false`:**
 >   - no deploy, or no config change, ever recorded for the service (existence checks over the whole history);
