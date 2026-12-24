@@ -106,6 +106,15 @@ jobs:
           test "$(docker run --rm --entrypoint id sentinelai:ci -u)" = "10002"
           docker run --rm sentinelai:ci version
           docker run --rm sentinelai:ci providers list --json > /dev/null
+      - name: Code intelligence in the container (read-only mount owned by another user)
+        run: |
+          mkdir -p /tmp/src && cd /tmp/src && git init -q -b main
+          printf 'def f(x):\n    return x.strip()\n' > a.py
+          git -c user.name=ci -c user.email=ci@example.invalid add a.py
+          git -c user.name=ci -c user.email=ci@example.invalid commit -qm one && git tag v1
+          docker run --rm -v /tmp/src:/src:ro -v ci-mirrors:/data sentinelai:ci code mirror /src --name demo
+          docker run --rm -v ci-mirrors:/data sentinelai:ci code search strip --rev v1 | grep -q "a.py:2"
+          docker run --rm -v ci-mirrors:/data sentinelai:ci code symbol f --rev v1 | grep -q "function f"
       - name: Validate the production compose bundle
         run: |
           cp deploy/.env.example deploy/.env

@@ -7,7 +7,7 @@
 An evidence-driven production reliability engineer. It detects incidents, investigates them against the deployed code, reproduces failures in a sandbox, and prepares verified fixes that a human approves. When the evidence doesn't justify a code change, it says so.
 
 > **Status: v0.2.0, milestone 2 (telemetry ingestion and deterministic incident detection).**
-> - **Working today:** ingest logs from any stack (JSON files, NDJSON/HTTP, OTLP), fingerprint errors, detect incidents, correlate them with deploys and config changes, and classify code vs configuration vs infrastructure failures, with reasons.
+> - **Working today:** ingest logs from any stack (JSON files, NDJSON/HTTP, OTLP), fingerprint errors, detect incidents, correlate them with deploys and config changes, and classify code vs configuration vs infrastructure failures, with reasons. Code intelligence then ranks the code most likely responsible for an incident (`sentinelai incidents localize`), from real stack frames, blame and the commits between releases.
 > - **Not yet built:** the investigation, reproduction and patch workflow comes in later milestones.
 >
 > **Deploy:** [docs/guides/deploying.md](docs/guides/deploying.md). **Connect your project:** [docs/guides/connecting-your-project.md](docs/guides/connecting-your-project.md). Roadmap: [docs/design/10-roadmap.md](docs/design/10-roadmap.md).

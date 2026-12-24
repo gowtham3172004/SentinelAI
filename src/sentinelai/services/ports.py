@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from sentinelai.domain.codeintel import BlameLine, Commit, GrepHit
 from sentinelai.domain.llm import CompletionRequest, CompletionResult
 
 
@@ -16,3 +17,31 @@ class LLMProvider(Protocol):
     async def list_models(self) -> list[str]: ...
 
     async def complete(self, request: CompletionRequest) -> CompletionResult: ...
+
+
+class GitReader(Protocol):
+    """Read-only access to one repository's objects. Every query is pinned to a full SHA."""
+
+    def resolve(self, rev: str) -> str: ...
+
+    def list_files(self, sha: str) -> list[str]: ...
+
+    def read_file(self, sha: str, path: str) -> bytes | None: ...
+
+    def commit(self, sha: str) -> Commit: ...
+
+    def log(
+        self, base: str | None, head: str, paths: tuple[str, ...] = (), max_count: int = 200
+    ) -> list[Commit]: ...
+
+    def diff(
+        self, base: str, head: str, paths: tuple[str, ...] = (), *, context: int = 3
+    ) -> str: ...
+
+    def blame(self, sha: str, path: str, start: int, end: int) -> list[BlameLine]: ...
+
+    def grep(
+        self, sha: str, pattern: str, paths: tuple[str, ...] = (), *, ignore_case: bool = False
+    ) -> list[GrepHit]: ...
+
+    def archive(self, sha: str) -> tuple[bytes, str]: ...

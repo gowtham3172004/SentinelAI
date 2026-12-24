@@ -21,6 +21,11 @@ All notable changes to this project. The format follows [Keep a Changelog](https
   - Each tag also gets a GitHub Release with the wheel and sdist.
 - **CI** builds the image, checks that it runs as non-root, and validates the deployment bundle on every pull request.
 - `SECURITY.md`, `CONTRIBUTING.md` and Dependabot configuration.
+- **Code intelligence** (D2 §7):
+  - Read-only git mirrors (`sentinelai code mirror`), read through git objects only; mirrors carrying hooks, filters or textconv settings are refused.
+  - Queries pinned to a revision: search, symbols and functions (Python), file ranges, blame, log, diff, and archives with a SHA-256.
+  - `sentinelai incidents localize`: maps an incident's real stack frames onto the deployed revision, computes the suspect range between releases, and ranks candidate locations with an explained score.
+  - `repository:` section in `sentinel.yaml`; the image now includes git and a `/data` volume for mirrors.
 
 ### Changed
 - The demo traffic runner accepts any HTTP client with a `request` method (httpx or httpx2).

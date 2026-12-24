@@ -9,13 +9,16 @@ RUN uv export --frozen --no-dev --no-emit-project --format requirements-txt -o /
  && uv build --wheel --out-dir /dist
 
 FROM python:3.12-slim
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 SENTINELAI_DATA_DIR=/data
+# git: code intelligence reads repository mirrors through git objects (never a working tree).
+RUN apt-get update  && apt-get install -y --no-install-recommends git  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /requirements.txt /tmp/requirements.txt
 COPY --from=build /dist/*.whl /tmp/
 RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt \
  && pip install --no-cache-dir --no-deps /tmp/*.whl \
  && rm -f /tmp/*.whl /tmp/requirements.txt \
- && useradd --uid 10002 --create-home sentinel
+ && useradd --uid 10002 --create-home sentinel  && install -d -o 10002 -g 10002 /data
 USER 10002
+VOLUME ["/data"]
 ENTRYPOINT ["sentinelai"]
 CMD ["--help"]

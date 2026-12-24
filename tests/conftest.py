@@ -20,6 +20,7 @@ def isolated_config(
     if request.node.get_closest_marker("live"):
         return config_dir
     monkeypatch.setenv("SENTINELAI_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("SENTINELAI_DATA_DIR", str(tmp_path / "data"))  # mirrors, caches
     for variable in ("SENTINELAI_SECRETS_FILE", "SENTINELAI_PROVIDERS_FILE"):
         monkeypatch.delenv(variable, raising=False)
     for spec in PRESET_PROVIDERS:

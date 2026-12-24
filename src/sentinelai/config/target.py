@@ -6,6 +6,7 @@ file serves later phases. Every project can describe itself without code changes
 - ``telemetry.app_root``: path prefix in production stack traces (e.g. ``/app``, ``/srv/app``)
 - ``endpoints``: criticality tier per route (severity)
 - ``telemetry.fields``: extra field names for unusual log formats, tried before the defaults
+- ``repository``: where the code lives (a git URL or local path) and the local mirror's name
 """
 
 from __future__ import annotations
@@ -36,10 +37,18 @@ class TelemetrySettings(BaseModel):
     info_sample_rate: float = Field(default=0.01, ge=0, le=1)
 
 
+class RepositoryConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    url: str | None = None  # https/ssh URL or a local path; cloned as a bare mirror
+    name: str | None = Field(default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
 class TargetConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     service: str | None = None
+    repository: RepositoryConfig = Field(default_factory=RepositoryConfig)
     source_roots: list[str] = Field(default_factory=list)
     endpoints: list[Endpoint] = Field(default_factory=list)
     telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)
