@@ -1,0 +1,70 @@
+id: PY-03
+title: Average rating crashes for products without reviews
+language: python
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: average_rating() lost its empty-list check and divides by zero for unreviewed products.
+locations:
+  - {path: app/reviews.py, symbol: average_rating}
+service: reviews
+source_roots: [app/]
+files:
+  app/__init__.py: ""
+  app/reviews.py: |
+    _REVIEWS = {"mug": [5, 4, 5], "tee": [3], "cap": []}
+
+
+    def average_rating(sku):
+        ratings = _REVIEWS.get(sku, [])
+        if not ratings:
+            return None
+        return round(sum(ratings) / len(ratings), 1)
+  app/traffic.py: |
+    import logging
+    import sys
+
+    from app.reviews import average_rating
+
+    logging.basicConfig(stream=sys.stdout, level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    log = logging.getLogger("reviews")
+    for sku in ["mug", "tee", "cap", "mug"] * 5:
+        try:
+            average_rating(sku)
+            log.info("GET /products/%s/rating 200", sku)
+        except Exception:
+            log.exception("GET /products/{sku}/rating 500")
+fault:
+  - path: app/reviews.py
+    search: |2
+          if not ratings:
+              return None
+          return round(sum(ratings) / len(ratings), 1)
+    replace: |2
+          return round(sum(ratings) / len(ratings), 1)
+reference_fix:
+  - path: app/reviews.py
+    search: |2
+          return round(sum(ratings) / len(ratings), 1)
+    replace: |2
+          if not ratings:
+              return None
+          return round(sum(ratings) / len(ratings), 1)
+trigger: python -m app.traffic
+sandbox:
+  image: python:3.12-slim
+  setup: pip install -q --no-cache-dir pytest
+  test_command: python -m pytest -x -q -p no:cacheprovider {test}
+  tests_root: tests/
+hidden_test:
+  path: tests/test_hidden_py03.py
+  command: python -m pytest -q -p no:cacheprovider tests/test_hidden_py03.py
+  code: |
+    from app.reviews import average_rating
+
+
+    def test_average_rating():
+        assert average_rating("mug") == 4.7
+        assert average_rating("cap") is None
+        assert average_rating("unknown") is None

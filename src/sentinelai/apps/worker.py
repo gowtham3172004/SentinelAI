@@ -13,6 +13,7 @@ outbox batches are locked per row.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import threading
 from collections.abc import Callable
@@ -38,8 +39,9 @@ from sentinelai.domain.investigation import FinalReport, render_markdown
 from sentinelai.domain.llm import ModelCapabilities
 from sentinelai.domain.remediation import Scope
 from sentinelai.services.codeintel import CodeIntel
-from sentinelai.services.graph import SandboxSettings, investigate
-from sentinelai.services.investigation import ModelChoice, Outcome
+from sentinelai.services.graph import InvestigationInterrupted, SandboxSettings, investigate
+from sentinelai.services.investigation import ModelChoice, Outcome, facts_from_json
+from sentinelai.services.recording import Transcript
 
 log = logging.getLogger(__name__)
 
@@ -161,12 +163,32 @@ def run_investigation(
 
     codeintel, note = open_codeintel(settings, target)
     sandbox, sandbox_note = sandbox_settings(settings, target)
+    with tenant_transaction(conn, tenant, role=store.ROLE):
+        previous = store.resumable_transcript(conn, incident_id)
+    resume = Transcript.from_json(previous) if previous else None
     ctx = Context(settings)
     model, close = model_choice(ctx)
+    provider_name = settings.llm_provider if model else None
+    model_name = settings.llm_model if model else None
     try:
         outcome: Outcome = asyncio.run(
-            investigate(facts, codeintel=codeintel, model=model, sandbox=sandbox)
+            investigate(facts, codeintel=codeintel, model=model, sandbox=sandbox, replay=resume)
         )
+    except InvestigationInterrupted as stopped:
+        # Keep what was done, so the retried job resumes without repeating model calls.
+        with tenant_transaction(conn, tenant, role=store.ROLE):
+            store.record_interrupted(
+                conn,
+                tenant,
+                incident_id,
+                bundle=stopped.bundle,
+                transcript=stopped.transcript.to_json(),
+                mode="llm" if model else "deterministic",
+                provider=provider_name,
+                model=model_name,
+                error=str(stopped),
+            )
+        raise stopped.cause from None
     finally:
         if close is not None:
             asyncio.run(close())
@@ -187,8 +209,9 @@ def run_investigation(
             incident_id,
             outcome.bundle,
             mode=report.mode,
-            provider=settings.llm_provider if model else None,
-            model=settings.llm_model if model else None,
+            provider=provider_name,
+            model=model_name,
+            transcript=outcome.transcript.to_json() if outcome.transcript else None,
         )
         store.finish(
             conn,
@@ -333,3 +356,82 @@ def run_worker(
             if not busy:
                 stop.wait(poll_s)
     return processed
+
+
+# --------------------------------------------------------------------------- replay
+
+
+class _NoProvider:
+    """Stands in for the model during a strict replay; never called."""
+
+    name = "replay"
+
+    async def list_models(self) -> list[str]:
+        return []
+
+    async def complete(self, request: Any) -> Any:
+        raise InvestigationError("strict replay reached the live model")
+
+
+def replay_investigation(
+    settings: Settings, target: TargetConfig, tenant: UUID, ref: str, *, conn: psycopg.Connection
+) -> tuple[bool, list[str], int]:
+    """Re-run the latest investigation strictly from its transcript (AT-WF-06).
+
+    No model or sandbox is called: every answer comes from the transcript. The run uses the
+    prediction battery version it was recorded with (ADR-0026). Returns whether the report
+    came out identical, the fields that differ, and that battery version.
+    """
+    with tenant_transaction(conn, tenant, role=store.ROLE):
+        found = store.find_incident(conn, ref)
+        if found is None:
+            raise InvestigationError(f"no incident {ref}")
+        record = store.latest_completed(conn, found[0])
+    if record is None:
+        raise InvestigationError(f"no completed investigation for {ref}")
+    transcript = Transcript.from_json(record["transcript"] or {})
+    if not transcript.facts:
+        raise InvestigationError("this investigation has no transcript (made before 0.2.0)")
+    facts = facts_from_json(transcript.facts)
+    codeintel, _note = open_codeintel(settings, target)
+    model = None
+    if record["mode"] == "llm" and record["model"]:
+        ctx = Context(settings)
+        spec = next(
+            (
+                m
+                for m in ctx.registry.models_for(record["provider"] or "")
+                if m.model == record["model"]
+            ),
+            None,
+        )
+        model = ModelChoice(
+            _NoProvider(),
+            record["model"],
+            spec.capabilities if spec else ModelCapabilities(),
+            settings.llm_max_prompt_chars,
+            settings.llm_max_output_tokens,
+        )
+    sandbox, _ = sandbox_settings(settings, target) if transcript.sandbox_calls else (None, "")
+    try:
+        outcome = asyncio.run(
+            investigate(
+                facts,
+                codeintel=codeintel,
+                model=model,
+                sandbox=sandbox,
+                replay=transcript,
+                strict=True,
+            )
+        )
+    except InvestigationInterrupted as stopped:
+        return False, [f"replay diverged: {stopped.cause}"], facts.battery_version
+    original: dict[str, Any] = record["report"] or {}
+    replayed = json.loads(json.dumps(outcome.report.to_json(), default=str))
+    for key in ("warnings",):  # notes about the environment (e.g. mirror refresh) may differ
+        original = {k: v for k, v in original.items() if k != key}
+        replayed = {k: v for k, v in replayed.items() if k != key}
+    differences = sorted(
+        k for k in set(original) | set(replayed) if original.get(k) != replayed.get(k)
+    )
+    return not differences, differences, facts.battery_version

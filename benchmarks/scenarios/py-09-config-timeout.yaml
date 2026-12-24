@@ -1,0 +1,53 @@
+id: PY-09
+title: Payment timeout lowered by a config change
+language: python
+category: configuration
+truth_class: configuration
+acceptable_classes: [configuration]
+root_cause: PAYMENT_TIMEOUT_S was changed to 0.01 s, below the gateway's normal latency; no code changed.
+service: payments
+source_roots: [app/]
+latent: true
+files:
+  app/__init__.py: ""
+  app/gateway.py: |
+    import os
+    import time
+
+    GATEWAY_LATENCY_S = 0.05
+
+
+    class GatewayTimeout(TimeoutError):
+        pass
+
+
+    def charge(amount_cents):
+        timeout = float(os.environ.get("PAYMENT_TIMEOUT_S", "2.0"))
+        if GATEWAY_LATENCY_S > timeout:
+            time.sleep(timeout)
+            raise GatewayTimeout(f"payment gateway did not answer within {timeout}s")
+        time.sleep(GATEWAY_LATENCY_S)
+        return {"status": "captured", "amount_cents": amount_cents}
+  app/traffic.py: |
+    import logging
+    import sys
+
+    from app.gateway import charge
+
+    logging.basicConfig(stream=sys.stdout, level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    log = logging.getLogger("payments")
+    for amount in [1250, 2000, 500] * 5:
+        try:
+            charge(amount)
+            log.info("POST /orders/{id}/pay 200")
+        except Exception:
+            log.exception("POST /orders/{id}/pay 504")
+changes:
+  - {kind: config_change, minutes_before: 2, changed_keys: [PAYMENT_TIMEOUT_S]}
+trigger: PAYMENT_TIMEOUT_S=0.01 python -m app.traffic
+sandbox:
+  image: python:3.12-slim
+  setup: pip install -q --no-cache-dir pytest
+  test_command: python -m pytest -x -q -p no:cacheprovider {test}
+  tests_root: tests/

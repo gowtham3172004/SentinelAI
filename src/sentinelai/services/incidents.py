@@ -91,11 +91,11 @@ def _related(
     return False
 
 
-def _title(signals: list[Signal], dominant: FingerprintEvidence | None) -> str:
+def _title(signals: list[Signal], dominant: FingerprintEvidence | None, service: str) -> str:
     routes = sorted({s.key for s in signals if s.kind in ("ERROR_RATE", "LATENCY")})
     if not routes and dominant is not None:
         routes = sorted(dominant.routes)  # the failing requests' own route
-    where = routes[0] if routes else "service"
+    where = routes[0] if routes else service
     if dominant is not None:
         return f"{dominant.exception_type} on {where}"[:200]
     worst = max(
@@ -211,7 +211,7 @@ class IncidentManager:
         dominant = max(evidence_fps, key=lambda f: f.occurrences, default=None)
         routes = tuple(sorted({s.key for s in active if s.kind != "EXCEPTION_SPIKE"}
                               | {r for f in evidence_fps for r in f.routes}))[:20]  # fmt: skip
-        title = _title(active, dominant)
+        title = _title(active, dominant, service.name)
         fingerprints = {
             f.fingerprint: (f.first_seen, f.first_seen, f.occurrences) for f in evidence_fps
         }

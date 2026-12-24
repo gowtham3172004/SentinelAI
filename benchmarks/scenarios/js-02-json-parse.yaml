@@ -1,0 +1,58 @@
+id: JS-02
+title: Preferences read from the wrong header and parsed as JSON
+language: javascript
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: readPreferences() reads headers["x-prefs"] (absent) instead of headers["x-preferences"], then JSON.parse(undefined) throws.
+locations:
+  - {path: src/prefs.mjs, symbol: readPreferences}
+service: web
+source_roots: [src/]
+files:
+  package.json: |
+    {"name": "web", "version": "1.0.0", "type": "module", "private": true}
+  src/prefs.mjs: |
+    export function readPreferences(headers) {
+      const raw = headers["x-preferences"] ?? "{}";
+      return { theme: "light", ...JSON.parse(raw) };
+    }
+  src/traffic.mjs: |
+    import { readPreferences } from "./prefs.mjs";
+
+    const requests = [{ "x-preferences": '{"theme":"dark"}' }, {}, { "x-preferences": "{}" }];
+    for (let i = 0; i < 12; i++) {
+      try {
+        readPreferences(requests[i % requests.length]);
+        console.log(`${new Date().toISOString()} INFO GET /settings 200`);
+      } catch (err) {
+        console.log(`${new Date().toISOString()} ERROR GET /settings 500`);
+        console.log(err.stack);
+      }
+    }
+fault:
+  - path: src/prefs.mjs
+    search: 'const raw = headers["x-preferences"] ?? "{}";'
+    replace: 'const raw = headers["x-prefs"];'
+reference_fix:
+  - path: src/prefs.mjs
+    search: 'const raw = headers["x-prefs"];'
+    replace: 'const raw = headers["x-preferences"] ?? "{}";'
+trigger: node src/traffic.mjs
+sandbox:
+  image: node:24-slim
+  setup: "true"
+  test_command: node --test {test}
+  tests_root: tests/
+hidden_test:
+  path: tests/hidden-js02.test.mjs
+  command: node --test tests/hidden-js02.test.mjs
+  code: |
+    import { test } from "node:test";
+    import assert from "node:assert/strict";
+    import { readPreferences } from "../src/prefs.mjs";
+
+    test("preferences", () => {
+      assert.deepEqual(readPreferences({ "x-preferences": '{"theme":"dark"}' }), { theme: "dark" });
+      assert.deepEqual(readPreferences({}), { theme: "light" });
+    });

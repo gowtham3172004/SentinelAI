@@ -19,11 +19,13 @@ the model returns is executed.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
+from typing import Any
 
-from sentinelai.domain.codeintel import FingerprintFrames
+from sentinelai.domain.codeintel import FingerprintFrames, FrameRef
 from sentinelai.domain.enums import IncidentClass, RemediationCategory
 from sentinelai.domain.investigation import (
     CODE_CLASSES,
@@ -38,6 +40,7 @@ from sentinelai.domain.llm import (
     ModelCapabilities,
     Usage,
 )
+from sentinelai.domain.predictions import BATTERY_VERSION, BatteryInput
 from sentinelai.services.codeintel import CodeIntel, Localization
 from sentinelai.services.ports import LLMProvider
 
@@ -100,6 +103,20 @@ class FingerprintFact:
 
 
 @dataclass(frozen=True)
+class HistoryFacts:
+    """Whether evidence exists at all, so its absence isn't read as a negative (ADR-0026).
+
+    The deploy/config flags come from existence checks over the service's whole release
+    history, not the 2-hour window of ``IncidentFacts.releases``.
+    """
+
+    deploys_recorded: bool
+    config_changes_recorded: bool
+    latency_baseline_samples: int  # request durations in the hour before the first error
+    latency_incident_samples: int  # request durations from the first error to detection
+
+
+@dataclass(frozen=True)
 class IncidentFacts:
     incident_id: str  # database id
     public_id: str
@@ -119,6 +136,11 @@ class IncidentFacts:
     signals: tuple[SignalFact, ...]
     fingerprints: tuple[FingerprintFact, ...]
     frames: tuple[FingerprintFrames, ...] = ()
+    history: HistoryFacts | None = None  # None: unknown (older code); see predictions
+    # The prediction battery this run uses. Transcripts made before v2 have no such field and
+    # are read back as v1, so they replay exactly (ADR-0026 §5).
+    battery_version: int = BATTERY_VERSION
+    primary_deploy_at: datetime | None = None  # v2 correlation outside the incident timeline
 
 
 @dataclass(frozen=True)
@@ -135,6 +157,7 @@ class Outcome:
     bundle: EvidenceBundle
     report: FinalReport
     usage: Usage
+    transcript: Any = None  # services.recording.Transcript (kept untyped to avoid a cycle)
 
 
 # --------------------------------------------------------------------------- evidence
@@ -208,6 +231,55 @@ def gather_evidence(
         for note in localization.notes:
             b.note(note)
     return b, candidates
+
+
+def _raised_in_library(facts: IncidentFacts, primary: FingerprintFact | None) -> bool | None:
+    """Was the primary error raised in library code (innermost frame not the app's)?"""
+    if primary is None:
+        return None
+    frames = next((f.frames for f in facts.frames if f.fingerprint == primary.fingerprint), ())
+    return (not frames[-1].in_app) if frames else primary.library_only
+
+
+def battery_input(facts: IncidentFacts, localization: Localization | None) -> BatteryInput:
+    """What the system prediction battery evaluates (domain.predictions)."""
+    primary = max(facts.fingerprints, key=lambda f: f.occurrences, default=None)
+    top: bool | None = None
+    changed: list[str] | None = None
+    if localization is not None and localization.suspect.previous is not None:
+        changed = sorted(localization.suspect.changed)
+        mapped = {(m.frame.path, m.frame.function): m for m in localization.frames}
+        best = next((c for c in localization.candidates
+                     if c.features.get("innermost_in_app")), None)  # fmt: skip
+        if best is not None and (best.path, best.function) in mapped:
+            m = mapped[(best.path, best.function)]
+            top = m.file_changed_in_range or m.function_changed_in_range
+    latency = [s for s in facts.signals if s.kind == "LATENCY" and s.baseline]
+    ratio = max((s.observed or 0) / (s.baseline or 1) for s in latency) if latency else None
+    deploys = [r.at for r in facts.releases if r.kind in ("deploy", "rollback")]
+    match = facts.primary_deploy_at
+    if facts.battery_version >= 2 and match is not None and match not in deploys:
+        deploys.append(match)
+    return BatteryInput(
+        first_error=facts.first_seen,
+        deploys=deploys,
+        config_changes=[r.at for r in facts.releases if r.kind == "config_change"],
+        primary_first_seen=primary.first_seen if primary else None,
+        primary_exception=primary.exception_type if primary else None,
+        primary_message=primary.message if primary else "",
+        primary_library_only=_raised_in_library(facts, primary),
+        top_frame_in_suspect_range=top,
+        changed_paths=changed,
+        latency_ratio=ratio,
+        has_signals=bool(facts.signals),
+        deploys_recorded=facts.history.deploys_recorded if facts.history else None,
+        config_changes_recorded=facts.history.config_changes_recorded if facts.history else None,
+        latency_samples=(
+            (facts.history.latency_baseline_samples, facts.history.latency_incident_samples)
+            if facts.history
+            else None
+        ),
+    )
 
 
 def _release_line(r: ReleaseFact) -> str:
@@ -347,3 +419,80 @@ def model_final_report(
         candidates=tuple(candidates), warnings=(*warnings, f"written by model {model}"),
         bundle_sha256=bundle.sha256, evidence=_evidence_index(bundle),
     )  # fmt: skip
+
+
+# --------------------------------------------------------------------------- facts as JSON
+
+
+def facts_to_json(facts: IncidentFacts) -> dict[str, Any]:
+    """Exact, JSON-safe copy of the facts a run started from (for replay)."""
+    data = asdict(facts)
+    data["class_prior"] = facts.class_prior.value
+    return json.loads(json.dumps(data, default=str))  # type: ignore[no-any-return]
+
+
+def facts_from_json(data: Mapping[str, Any]) -> IncidentFacts:
+    def when(value: Any) -> datetime:
+        return datetime.fromisoformat(str(value))
+
+    def release(raw: Mapping[str, Any] | None) -> ReleaseFact | None:
+        if raw is None:
+            return None
+        return ReleaseFact(
+            raw["kind"],
+            raw["version"],
+            when(raw["at"]),
+            raw.get("git_sha"),
+            tuple(raw.get("changed_keys") or ()),
+        )
+
+    primary_deploy = data.get("primary_deploy_at")
+    return IncidentFacts(
+        incident_id=data["incident_id"],
+        public_id=data["public_id"],
+        service=data["service"],
+        title=data["title"],
+        severity=data["severity"],
+        routes=tuple(data["routes"]),
+        first_seen=when(data["first_seen"]),
+        detected_at=when(data["detected_at"]),
+        class_prior=IncidentClass(data["class_prior"]),
+        prior_rule=data["prior_rule"],
+        prior_reasons=tuple(data["prior_reasons"]),
+        code_patch_candidate=bool(data["code_patch_candidate"]),
+        suspected_release=release(data.get("suspected_release")),
+        previous_release=release(data.get("previous_release")),
+        releases=tuple(r for r in (release(x) for x in data["releases"]) if r is not None),
+        signals=tuple(
+            SignalFact(s["kind"], s["key"], when(s["fired_at"]), s["observed"], s["baseline"])
+            for s in data["signals"]
+        ),
+        fingerprints=tuple(
+            FingerprintFact(
+                f["fingerprint"],
+                f["exception_type"],
+                f["message"],
+                int(f["occurrences"]),
+                when(f["first_seen"]),
+                bool(f["library_only"]),
+                f["stack"],
+            )
+            for f in data["fingerprints"]
+        ),
+        frames=tuple(
+            FingerprintFrames(
+                f["fingerprint"],
+                int(f["occurrences"]),
+                when(f["first_seen"]),
+                bool(f["library_only"]),
+                tuple(
+                    FrameRef(x["path"], x["function"], x["line"], bool(x["in_app"]))
+                    for x in f["frames"]
+                ),
+            )
+            for f in data.get("frames", [])
+        ),
+        history=HistoryFacts(**data["history"]) if data.get("history") else None,
+        battery_version=int(data.get("battery_version", 1)),  # absent: recorded before v2
+        primary_deploy_at=when(primary_deploy) if primary_deploy else None,
+    )

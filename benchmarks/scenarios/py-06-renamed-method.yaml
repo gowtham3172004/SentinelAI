@@ -1,0 +1,71 @@
+id: PY-06
+title: Method renamed, checkout still calls the old name
+language: python
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: Cart.total() was renamed to Cart.subtotal() but checkout() still calls cart.total().
+locations:
+  - {path: app/checkout.py, symbol: checkout}
+  - {path: app/cart.py, symbol: Cart.subtotal}
+service: checkout
+source_roots: [app/]
+files:
+  app/__init__.py: ""
+  app/cart.py: |
+    class Cart:
+        def __init__(self):
+            self.lines = []
+
+        def add(self, price_cents, quantity=1):
+            self.lines.append((price_cents, quantity))
+
+        def total(self):
+            return sum(price * qty for price, qty in self.lines)
+  app/checkout.py: |
+    from app.cart import Cart
+
+
+    def checkout(lines):
+        cart = Cart()
+        for price, qty in lines:
+            cart.add(price, qty)
+        return {"amount_cents": cart.total(), "currency": "EUR"}
+  app/traffic.py: |
+    import logging
+    import sys
+
+    from app.checkout import checkout
+
+    logging.basicConfig(stream=sys.stdout, level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    log = logging.getLogger("checkout")
+    for lines in [[(1250, 2)], [(2000, 1), (500, 3)]] * 6:
+        try:
+            checkout(lines)
+            log.info("POST /checkout 200")
+        except Exception:
+            log.exception("POST /checkout 500")
+fault:
+  - path: app/cart.py
+    search: "    def total(self):"
+    replace: "    def subtotal(self):"
+reference_fix:
+  - path: app/checkout.py
+    search: '"amount_cents": cart.total()'
+    replace: '"amount_cents": cart.subtotal()'
+trigger: python -m app.traffic
+sandbox:
+  image: python:3.12-slim
+  setup: pip install -q --no-cache-dir pytest
+  test_command: python -m pytest -x -q -p no:cacheprovider {test}
+  tests_root: tests/
+hidden_test:
+  path: tests/test_hidden_py06.py
+  command: python -m pytest -q -p no:cacheprovider tests/test_hidden_py06.py
+  code: |
+    from app.checkout import checkout
+
+
+    def test_checkout_amount():
+        assert checkout([(1250, 2), (500, 1)]) == {"amount_cents": 3000, "currency": "EUR"}

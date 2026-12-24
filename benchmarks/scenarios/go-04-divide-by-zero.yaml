@@ -1,0 +1,101 @@
+id: GO-04
+title: Average basket size divides by zero for new stores
+language: go
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: AverageBasket() lost its zero-orders guard and divides an int by zero.
+locations:
+  - {path: reports/reports.go, symbol: AverageBasket}
+service: reports
+source_roots: [reports/, cmd/]
+files:
+  go.mod: |
+    module example.com/shop
+
+    go 1.22
+  reports/reports.go: |
+    package reports
+
+    // AverageBasket returns the average number of items per order (0 when there are none).
+    func AverageBasket(items, orders int) int {
+    	if orders == 0 {
+    		return 0
+    	}
+    	return items / orders
+    }
+  cmd/traffic/main.go: |
+    package main
+
+    import (
+    	"fmt"
+    	"runtime/debug"
+    	"strings"
+    	"time"
+
+    	"example.com/shop/reports"
+    )
+
+    func handle(items, orders int) {
+    	defer func() {
+    		if r := recover(); r != nil {
+    			fmt.Printf("%s ERROR GET /reports/basket 500\n", time.Now().UTC().Format(time.RFC3339))
+    			stack := string(debug.Stack())
+    			if i := strings.Index(stack, "\npanic("); i >= 0 {
+    				rest := stack[i+1:]
+    				for n := 0; n < 2; n++ {
+    					if j := strings.Index(rest, "\n"); j >= 0 {
+    						rest = rest[j+1:]
+    					}
+    				}
+    				stack = "goroutine 1 [running]:\n" + rest
+    			}
+    			fmt.Printf("panic: %v\n\n%s\n", r, stack)
+    		}
+    	}()
+    	reports.AverageBasket(items, orders)
+    	fmt.Printf("%s INFO GET /reports/basket 200\n", time.Now().UTC().Format(time.RFC3339))
+    }
+
+    func main() {
+    	for i := 0; i < 12; i++ {
+    		handle(10*(i%3), i%3)
+    	}
+    }
+fault:
+  - path: reports/reports.go
+    search: |
+        	if orders == 0 {
+        		return 0
+        	}
+        	return items / orders
+    replace: |
+        	return items / orders
+reference_fix:
+  - path: reports/reports.go
+    search: |
+        	return items / orders
+    replace: |
+        	if orders == 0 {
+        		return 0
+        	}
+        	return items / orders
+trigger: go run ./cmd/traffic
+sandbox:
+  image: golang:1.23
+  setup: go build ./... && go vet ./...
+  test_command: go test ./reports/
+  tests_root: reports/
+hidden_test:
+  path: reports/hidden_go04_test.go
+  command: go test ./reports/ -run Hidden
+  code: |
+    package reports
+
+    import "testing"
+
+    func TestHiddenAverage(t *testing.T) {
+    	if AverageBasket(10, 2) != 5 || AverageBasket(0, 0) != 0 {
+    		t.Fatal("wrong average")
+    	}
+    }

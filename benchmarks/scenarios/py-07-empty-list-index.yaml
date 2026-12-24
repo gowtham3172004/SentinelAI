@@ -1,0 +1,68 @@
+id: PY-07
+title: Only verified emails kept, unverified users crash
+language: python
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: primary_email() indexes [0] on a list that is now empty for users with no verified email.
+locations:
+  - {path: app/users.py, symbol: primary_email}
+service: accounts
+source_roots: [app/]
+files:
+  app/__init__.py: ""
+  app/users.py: |
+    _USERS = {
+        1: [{"address": "ana@example.com", "verified": True}],
+        2: [{"address": "ben@example.com", "verified": False}],
+        3: [{"address": "cy@example.com", "verified": True}],
+    }
+
+
+    def primary_email(user_id):
+        emails = _USERS.get(user_id, [])
+        return emails[0]["address"] if emails else None
+  app/traffic.py: |
+    import logging
+    import sys
+
+    from app.users import primary_email
+
+    logging.basicConfig(stream=sys.stdout, level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    log = logging.getLogger("accounts")
+    for user_id in [1, 2, 3] * 5:
+        try:
+            primary_email(user_id)
+            log.info("GET /users/%s/email 200", user_id)
+        except Exception:
+            log.exception("GET /users/{id}/email 500")
+fault:
+  - path: app/users.py
+    search: |2
+          emails = _USERS.get(user_id, [])
+          return emails[0]["address"] if emails else None
+    replace: |2
+          emails = [e for e in _USERS.get(user_id, []) if e["verified"]]
+          return emails[0]["address"]
+reference_fix:
+  - path: app/users.py
+    search: '    return emails[0]["address"]'
+    replace: '    return emails[0]["address"] if emails else None'
+trigger: python -m app.traffic
+sandbox:
+  image: python:3.12-slim
+  setup: pip install -q --no-cache-dir pytest
+  test_command: python -m pytest -x -q -p no:cacheprovider {test}
+  tests_root: tests/
+hidden_test:
+  path: tests/test_hidden_py07.py
+  command: python -m pytest -q -p no:cacheprovider tests/test_hidden_py07.py
+  code: |
+    from app.users import primary_email
+
+
+    def test_primary_email():
+        assert primary_email(1) == "ana@example.com"
+        assert primary_email(2) is None
+        assert primary_email(99) is None

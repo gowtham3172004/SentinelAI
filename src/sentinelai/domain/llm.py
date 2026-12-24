@@ -304,9 +304,21 @@ def extract_json_object(text: str) -> str | None:
 
     Handles code fences and surrounding prose. Only objects (not arrays or scalars) qualify.
     """
-    candidates = [match.group(1) for match in _FENCE.finditer(text)]
-    candidates.append(text)
-    for candidate in candidates:
+    # A fenced block counts only if its object starts at the block's first brace; otherwise a
+    # fence marker inside a JSON string could cut the object short and expose an inner one.
+    for match in _FENCE.finditer(text):
+        block = match.group(1)
+        start = block.find("{")
+        end = _matching_brace(block, start) if start != -1 else None
+        if end is not None:
+            snippet = block[start : end + 1]
+            try:
+                parsed = json.loads(snippet)
+            except json.JSONDecodeError:
+                parsed = None
+            if isinstance(parsed, dict):
+                return snippet
+    for candidate in (text,):
         start = candidate.find("{")
         while start != -1:
             end = _matching_brace(candidate, start)

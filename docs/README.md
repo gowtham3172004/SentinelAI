@@ -22,8 +22,9 @@ These documents amend D1 and D2. Where they conflict, the amendment wins, and ev
 | [design/10-roadmap.md](design/10-roadmap.md) | Build sequence and dependencies, critical path, risk register, open issues |
 | [design/11-definition-of-done.md](design/11-definition-of-done.md) | Acceptance-test catalogue, component, MVP and V1 definitions of done |
 | [design/12-traceability.md](design/12-traceability.md) | Every requirement → component → phase → acceptance tests |
-| [design/13-phase-0-plan.md](design/13-phase-0-plan.md) | Phase 0 tasks and exit gate |
+| [design/13-phase-0-plan.md](design/13-phase-0-plan.md) | Build plan and progress log for every milestone (it began as the Phase 0 plan) |
 | [adr/](adr/README.md) | Architecture decision records |
+| [release-checklist.md](release-checklist.md) | Integration order, validation and publication gates |
 | [guides/connecting-your-project.md](guides/connecting-your-project.md) | Connecting any project: logs, release events, `sentinel.yaml`, operating at scale |
 | [guides/sandbox.md](guides/sandbox.md) | Reproducing failures and verifying suggested fixes in an isolated container |
 | [guides/deploying.md](guides/deploying.md) | Deploying the published image on one host: setup, TLS, backups, upgrades, model providers |

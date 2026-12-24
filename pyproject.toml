@@ -91,6 +91,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = ["-ra", "--strict-markers", "-m", "not live"]
 markers = [
+    "gvisor: requires a Docker host configured with runsc",
     "at(id): links a test to an acceptance-test ID from docs/design/11-definition-of-done.md",
     "db: needs PostgreSQL (SENTINELAI_TEST_ADMIN_URL or the compose dev stack); skipped otherwise",
     "live: calls real model providers with real keys; opt-in (SENTINELAI_LIVE_TESTS=1, -m live)",

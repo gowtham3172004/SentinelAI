@@ -237,12 +237,16 @@ def deploy_init(
     ] = False,
     force: Annotated[bool, typer.Option(help="Replace existing files (rotates secrets).")] = False,
 ) -> None:
-    """Write a ready-to-run deployment: compose.yaml and .env with fresh secrets."""
+    """Initialize a new deployment. Use deploy enable-sandbox for an existing one."""
     if not target_config.is_file():
         raise _fail(f"{target_config} not found (create it with `sentinelai init`)", 2)
     env_file = directory / ".env"
     if env_file.exists() and not force:
-        raise _fail(f"{env_file} already exists (use --force to replace it and rotate secrets)", 2)
+        raise _fail(
+            f"{env_file} already exists. To add local Docker access, use "
+            "`sentinelai deploy enable-sandbox`. Reinitializing with --force rotates secrets.",
+            2,
+        )
     directory.mkdir(parents=True, exist_ok=True)
     assets = resources.files("sentinelai.assets")
     compose = assets.joinpath("compose.yaml").read_text(encoding="utf-8")
@@ -295,6 +299,28 @@ def _run_compose(directory: Path, *args: str) -> int:
 DirOption = Annotated[Path, typer.Option("--dir", help="The deployment folder.")]
 
 
+@deploy_app.command("enable-sandbox")
+def enable_sandbox(directory: DirOption = Path(DEPLOY_DIR)) -> None:
+    """Grant an existing worker root-equivalent local Docker access without replacing .env."""
+    if not all((directory / name).is_file() for name in (".env", "compose.yaml")):
+        raise _fail(f"Expected .env and compose.yaml in {directory}. Check --dir.", 2)
+    override = directory / "compose.sandbox.yaml"
+    template = resources.files("sentinelai.assets").joinpath(override.name).read_text("utf-8")
+    # Keep explicit Compose overrides, even when .env has no DOCKER_GID entry.
+    text = template.replace("${DOCKER_GID:-0}", f"${{DOCKER_GID:-{_docker_gid()}}}")
+    try:
+        with override.open("x", encoding="utf-8") as stream:
+            stream.write(text)
+    except FileExistsError:
+        console.print(f"{override} already exists. Kept it unchanged. Review it before startup.")
+        return
+    where = "" if directory == Path(DEPLOY_DIR) else f" --dir {directory}"
+    console.print(
+        f"Created {override}. Local Docker access is root-equivalent. "
+        f"Set sandbox.enabled in sentinel.yaml and run `sentinelai up{where}`."
+    )
+
+
 def run_in_deployment() -> None:
     """No database here, but a deployment folder: run this same command inside the worker.
 
@@ -307,16 +333,26 @@ def run_in_deployment() -> None:
     raise typer.Exit(_run_compose(directory, "exec", "-T", "worker", "sentinelai", *sys.argv[1:]))
 
 
+def _local_url(directory: Path) -> str:
+    port = os.environ.get("SENTINELAI_INGEST_PORT")
+    env = directory / ".env"
+    if port is None and env.is_file():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            key, _, value = line.partition("=")
+            if key.strip() == "SENTINELAI_INGEST_PORT":
+                port = value.split("#", 1)[0].strip().strip("\"'")
+    port = port or "8090"
+    if not (port.isascii() and port.isdigit() and len(port) <= 5 and 1 <= int(port) <= 65535):
+        raise _fail("SENTINELAI_INGEST_PORT must be a port from 1 to 65535", 2)
+    return f"http://127.0.0.1:{int(port)}"
+
+
 def up_cmd(directory: DirOption = Path(DEPLOY_DIR)) -> None:
     """Start (or update) Sentinel from the deployment folder."""
     code = _run_compose(directory, "up", "-d", "--wait")
     if code != 0:
         raise _fail("docker compose up failed (see above)", code)
-    port = "8090"
-    for line in (directory / ".env").read_text(encoding="utf-8").splitlines():
-        if line.startswith("SENTINELAI_INGEST_PORT="):
-            port = line.split("=", 1)[1].strip() or port
-    console.print(f"\n[green]Sentinel is running[/green] on http://127.0.0.1:{port}")
+    console.print(f"\n[green]Sentinel is running[/green] on {_local_url(directory)}")
     console.print("Send your logs:   sentinelai ship path/to/app.log --follow")
     console.print("Reports:          sentinelai incidents   then   sentinelai report INC-1000")
 
@@ -344,8 +380,8 @@ def ship_cmd(
     ] = False,
     service: Annotated[str | None, typer.Option(help="Default: from sentinel.yaml.")] = None,
     url: Annotated[
-        str, typer.Option(envvar="SENTINELAI_URL", help="Sentinel's URL.")
-    ] = "http://127.0.0.1:8090",
+        str | None, typer.Option(envvar="SENTINELAI_URL", help="Default: local deployment URL.")
+    ] = None,
     token: Annotated[
         str | None,
         typer.Option(envvar="SENTINELAI_INGEST_TOKEN", help="Ingest token.", show_default=False),
@@ -369,6 +405,7 @@ def ship_cmd(
     def sent(source: str, count: int) -> None:
         console.print(f"sent {count} record(s) from {source}")
 
+    url = url or _local_url(directory)
     shipper = Shipper(url, token, service=service, on_sent=sent)
     if follow:
         console.print(f"following {', '.join(map(str, files))} -> {url} (Ctrl+C to stop)")

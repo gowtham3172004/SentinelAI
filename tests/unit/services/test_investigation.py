@@ -19,7 +19,7 @@ from sentinelai.domain.llm import (
     Usage,
 )
 from sentinelai.services.codeintel import CodeIntel
-from sentinelai.services.graph import investigate
+from sentinelai.services.graph import InvestigationInterrupted, investigate
 from sentinelai.services.investigation import (
     FingerprintFact,
     IncidentFacts,
@@ -163,9 +163,11 @@ async def test_repeated_bad_reports_fall_back_to_deterministic() -> None:
 
 
 async def test_retryable_errors_propagate_and_auth_errors_fall_back() -> None:
-    with pytest.raises(RateLimitedError):
+    with pytest.raises(InvestigationInterrupted) as interrupted:
         await investigate(facts(), codeintel=None,
                           model=choice(FakeModel(RateLimitedError("slow down"))))  # fmt: skip
+    assert isinstance(interrupted.value.cause, RateLimitedError)
+    assert interrupted.value.bundle is not None  # gather finished before the model call
     rejected = choice(FakeModel(AuthenticationError("bad key")))
     outcome = await investigate(facts(), codeintel=None, model=rejected)
     assert outcome.report.mode == "deterministic"

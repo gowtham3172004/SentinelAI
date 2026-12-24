@@ -25,6 +25,7 @@ from sentinelai.apps.worker import (
     InvestigationError,
     make_email,
     make_webhook,
+    replay_investigation,
     run_investigation,
     run_worker,
 )
@@ -32,15 +33,17 @@ from sentinelai.cli.setup import run_in_deployment
 from sentinelai.config.settings import Settings
 from sentinelai.config.target import TargetConfig, load_target_config
 from sentinelai.domain.llm import ProviderError
+from sentinelai.domain.predictions import BATTERY_VERSION
 
 console = Console(highlight=False, soft_wrap=True)
 err_console = Console(stderr=True, highlight=False, soft_wrap=True)
 
 TargetOption = Annotated[
     Path | None,
-    typer.Option("--target-config", envvar="SENTINELAI_TARGET_CONFIG",
-                 help="The project's sentinel.yaml."),
-]  # fmt: skip
+    typer.Option(
+        "--target-config", envvar="SENTINELAI_TARGET_CONFIG", help="The project's sentinel.yaml."
+    ),
+]
 JsonOption = Annotated[bool, typer.Option("--json", help="Machine-readable JSON output.")]
 
 
@@ -113,8 +116,10 @@ def report_cmd(
     if found is None:
         raise _fail(f"no incident {incident}")
     if record is None:
-        raise _fail(f"no investigation for {incident} yet (run `sentinelai investigate "
-                    f"{incident}` or start `sentinelai worker`)")  # fmt: skip
+        raise _fail(
+            f"no investigation for {incident} yet (run `sentinelai investigate "
+            f"{incident}` or start `sentinelai worker`)"
+        )
     if json_output:
         typer.echo(json.dumps(record, indent=2, default=str))
     elif record["status"] != "completed":
@@ -136,8 +141,11 @@ def worker_cmd(
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
-    model = f"{settings.llm_provider}/{settings.llm_model}" if settings.llm_model else \
-        "none (deterministic reports)"  # fmt: skip
+    model = (
+        f"{settings.llm_provider}/{settings.llm_model}"
+        if settings.llm_model
+        else "none (deterministic reports)"
+    )
     webhook = "on" if settings.webhook_url else "off"
     console.print(f"worker started: model {model}, webhook {webhook}")
     try:
@@ -156,8 +164,12 @@ def notify_test_cmd() -> None:
         raise _fail(str(exc), 2) from None
     if webhook is None and email is None:
         raise _fail("set SENTINELAI_WEBHOOK_URL or SENTINELAI_SMTP_HOST and SENTINELAI_SMTP_TO", 2)
-    payload = {"public_id": "INC-TEST", "severity": "sev4", "class_prior": "unknown",
-               "title": "Sentinel AI test notification"}  # fmt: skip
+    payload = {
+        "public_id": "INC-TEST",
+        "severity": "sev4",
+        "class_prior": "unknown",
+        "title": "Sentinel AI test notification",
+    }
     if webhook is not None:
         try:
             delivered = webhook.send("test", "incident.created", payload)
@@ -173,3 +185,31 @@ def notify_test_cmd() -> None:
         except DeliveryError as exc:
             raise _fail(f"email: {exc}") from None
         console.print(f"sent a test email to {', '.join(email.recipients)}")
+
+
+def replay_cmd(
+    incident: Annotated[str, typer.Argument(help="Incident id, e.g. INC-1000.")],
+    target_config: TargetOption = None,
+) -> None:
+    """Re-run the latest investigation from its recorded transcript and check it is identical.
+
+    No model and no sandbox are called. Every answer comes from the transcript (AT-WF-06).
+    """
+    settings = _settings()
+    target = _target(target_config)
+    conn, tenant = _connect(settings)
+    try:
+        with conn:
+            identical, differences, version = replay_investigation(
+                settings, target, tenant, incident, conn=conn
+            )
+    except InvestigationError as exc:
+        raise _fail(str(exc)) from None
+    battery = f"prediction battery v{version} (as recorded)"
+    if version != BATTERY_VERSION:
+        battery += f"; new investigations use v{BATTERY_VERSION}"
+    console.print(battery)
+    if identical:
+        console.print(f"[green]identical[/green]: replaying {incident} reproduced the report")
+        return
+    raise _fail(f"replay differs from the stored report: {', '.join(differences)}")
