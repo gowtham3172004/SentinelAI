@@ -1,0 +1,2300 @@
+{
+  "meta": {
+    "sentinel_version": "0.2.0",
+    "battery_version": 2,
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "sandbox": true,
+    "max_prompt_chars": 12000,
+    "finished_at": "20261224T170546Z"
+  },
+  "summary": {
+    "scenarios": 24,
+    "completed": 24,
+    "errors": [],
+    "root_cause_accuracy": "21/24 (88%)",
+    "class_accuracy": "23/24 (96%)",
+    "localization_top1": "20/22 (91%)",
+    "localization_top3": "20/22 (91%)",
+    "model_location_accuracy": "8/8 (100%)",
+    "reproduction_success": "19/19 (100%)",
+    "fix_verified_by_sentinel": "17/22 (77%)",
+    "fix_correct_hidden_test": "19/22 (86%)",
+    "citation_validity": "366/366 (100.0%)",
+    "model_reports_rejected": "0/24",
+    "deterministic_fallbacks": 0,
+    "median_seconds": 71.0,
+    "tokens_in": 153195,
+    "tokens_out": 65447,
+    "model_calls": 68,
+    "rate_limit_resumes": 35,
+    "battery_v1_true_cause_refuted": "6/24",
+    "battery_v1_true_cause_supported": "18/24",
+    "battery_v1_wrong_classes_refuted": "117/147 (80%)",
+    "battery_v1_true_cause_untested_predictions": "48 across 24 scenarios",
+    "battery_v2_true_cause_refuted": "0/24",
+    "battery_v2_true_cause_supported": "24/24",
+    "battery_v2_wrong_classes_refuted": "85/147 (58%)",
+    "battery_v2_true_cause_untested_predictions": "49 across 24 scenarios"
+  },
+  "results": [
+    {
+      "id": "JS-01",
+      "language": "javascript",
+      "category": "code",
+      "title": "Renamed property leaves a reader on the old name",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": null,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 16,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 3,
+      "input_tokens": 5952,
+      "output_tokens": 2678,
+      "seconds": 59.8,
+      "resumes": 1,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "refuted",
+          "truth_refutations": [
+            "in_suspect_range(top_in_app_frame) is false (the top in-app frame's code did not change in the release)"
+          ],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "false",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "false",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "JS-04",
+      "language": "javascript",
+      "category": "code",
+      "title": "Latent bug - some prices arrive as strings",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": false,
+      "top1": false,
+      "top3": false,
+      "model_location_correct": null,
+      "evidence_level": "hypothesis",
+      "reproduction": null,
+      "fix_status": null,
+      "fix_correct": null,
+      "hidden_test_valid": true,
+      "citations_total": 10,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 1,
+      "input_tokens": 1911,
+      "output_tokens": 1952,
+      "seconds": 27.3,
+      "resumes": 0,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "code_defect",
+          "truth_level": "refuted",
+          "truth_refutations": [
+            "release_correlated(primary_fp) is false (no deploy in the 30 min before it was first seen)"
+          ],
+          "truth_confirmations": [
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "in_suspect_range(top_in_app_frame) (no in-app frame or no previous release to compare with)",
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "regression_from_release",
+            "configuration",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 7,
+          "results": {
+            "release_correlated(primary_fp)": "false",
+            "in_suspect_range(top_in_app_frame)": "insufficient_data",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "insufficient_data",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "code_defect",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "in_suspect_range(top_in_app_frame) (no in-app frame or no previous release to compare with)",
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "regression_from_release",
+            "infrastructure"
+          ],
+          "wrong_total": 7,
+          "results": {
+            "release_correlated(primary_fp)": "false",
+            "in_suspect_range(top_in_app_frame)": "insufficient_data",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "insufficient_data",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "PY-02",
+      "language": "python",
+      "category": "code",
+      "title": "Catalog field renamed, pricing still reads the old key",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": true,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 26,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 4,
+      "input_tokens": 8930,
+      "output_tokens": 4047,
+      "seconds": 118.1,
+      "resumes": 1,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "refuted",
+          "truth_refutations": [
+            "in_suspect_range(top_in_app_frame) is false (the top in-app frame's code did not change in the release)"
+          ],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "false",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "false",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "PY-05",
+      "language": "python",
+      "category": "code",
+      "title": "Latent bug - quantities sent as \"2.0\" by some clients",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": false,
+      "top1": false,
+      "top3": false,
+      "model_location_correct": null,
+      "evidence_level": "hypothesis",
+      "reproduction": null,
+      "fix_status": null,
+      "fix_correct": null,
+      "hidden_test_valid": true,
+      "citations_total": 11,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 1,
+      "input_tokens": 1880,
+      "output_tokens": 1538,
+      "seconds": 39.0,
+      "resumes": 0,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "code_defect",
+          "truth_level": "refuted",
+          "truth_refutations": [
+            "release_correlated(primary_fp) is false (no deploy in the 30 min before it was first seen)"
+          ],
+          "truth_confirmations": [
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "in_suspect_range(top_in_app_frame) (no in-app frame or no previous release to compare with)",
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "regression_from_release",
+            "configuration",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 7,
+          "results": {
+            "release_correlated(primary_fp)": "false",
+            "in_suspect_range(top_in_app_frame)": "insufficient_data",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "insufficient_data",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "code_defect",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "in_suspect_range(top_in_app_frame) (no in-app frame or no previous release to compare with)",
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "regression_from_release",
+            "infrastructure"
+          ],
+          "wrong_total": 7,
+          "results": {
+            "release_correlated(primary_fp)": "false",
+            "in_suspect_range(top_in_app_frame)": "insufficient_data",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "insufficient_data",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "PY-06",
+      "language": "python",
+      "category": "code",
+      "title": "Method renamed, checkout still calls the old name",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": null,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 15,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 3,
+      "input_tokens": 5862,
+      "output_tokens": 2470,
+      "seconds": 96.6,
+      "resumes": 0,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "refuted",
+          "truth_refutations": [
+            "in_suspect_range(top_in_app_frame) is false (the top in-app frame's code did not change in the release)"
+          ],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "false",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "false",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "GO-01",
+      "language": "go",
+      "category": "code",
+      "title": "Off-by-one when reading the last line item",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": null,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 14,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 3,
+      "input_tokens": 7755,
+      "output_tokens": 2559,
+      "seconds": 181.2,
+      "resumes": 0,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "GO-02",
+      "language": "go",
+      "category": "code",
+      "title": "Counter map no longer initialised",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": true,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 15,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 3,
+      "input_tokens": 7969,
+      "output_tokens": 2287,
+      "seconds": 212.5,
+      "resumes": 0,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "GO-03",
+      "language": "go",
+      "category": "code",
+      "title": "Lookup returns nil for unknown customers, caller dereferences",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": null,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 12,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 3,
+      "input_tokens": 8068,
+      "output_tokens": 2564,
+      "seconds": 239.3,
+      "resumes": 0,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "GO-04",
+      "language": "go",
+      "category": "code",
+      "title": "Average basket size divides by zero for new stores",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": null,
+      "evidence_level": "reproduced",
+      "reproduction": "reproduced",
+      "fix_status": "failed_verification",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 18,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 4,
+      "input_tokens": 11538,
+      "output_tokens": 3013,
+      "seconds": 127.2,
+      "resumes": 3,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "GO-05",
+      "language": "go",
+      "category": "code",
+      "title": "Preview length no longer clamped to the text length",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": null,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 22,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 3,
+      "input_tokens": 7798,
+      "output_tokens": 3239,
+      "seconds": 103.6,
+      "resumes": 2,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "GO-06",
+      "language": "go",
+      "category": "code",
+      "title": "JSON numbers decoded as float64, code asserts string",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": true,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 12,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 3,
+      "input_tokens": 8165,
+      "output_tokens": 2596,
+      "seconds": 75.5,
+      "resumes": 1,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "JS-02",
+      "language": "javascript",
+      "category": "code",
+      "title": "Preferences read from the wrong header and parsed as JSON",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": true,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 13,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 3,
+      "input_tokens": 5896,
+      "output_tokens": 3195,
+      "seconds": 51.1,
+      "resumes": 1,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "JS-03",
+      "language": "javascript",
+      "category": "code",
+      "title": "Order lines renamed to items, invoice still maps lines",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": null,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 12,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 3,
+      "input_tokens": 6077,
+      "output_tokens": 2674,
+      "seconds": 62.0,
+      "resumes": 2,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "refuted",
+          "truth_refutations": [
+            "in_suspect_range(top_in_app_frame) is false (the top in-app frame's code did not change in the release)"
+          ],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "false",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "false",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "PY-01",
+      "language": "python",
+      "category": "code",
+      "title": "Refactor removes the None guard for an optional field",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": null,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 15,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 4,
+      "input_tokens": 9875,
+      "output_tokens": 3206,
+      "seconds": 98.8,
+      "resumes": 5,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "PY-03",
+      "language": "python",
+      "category": "code",
+      "title": "Average rating crashes for products without reviews",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": true,
+      "evidence_level": "reproduced",
+      "reproduction": "reproduced",
+      "fix_status": "failed_verification",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 17,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 4,
+      "input_tokens": 9693,
+      "output_tokens": 4061,
+      "seconds": 94.1,
+      "resumes": 3,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "PY-04",
+      "language": "python",
+      "category": "code",
+      "title": "Session expiry compares naive and timezone-aware datetimes",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": null,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 12,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 3,
+      "input_tokens": 6034,
+      "output_tokens": 2460,
+      "seconds": 63.5,
+      "resumes": 2,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "PY-07",
+      "language": "python",
+      "category": "code",
+      "title": "Only verified emails kept, unverified users crash",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": null,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 17,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 3,
+      "input_tokens": 6188,
+      "output_tokens": 3109,
+      "seconds": 57.7,
+      "resumes": 2,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "PY-08",
+      "language": "python",
+      "category": "code",
+      "title": "Quantity left as a string after request parsing change",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": true,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 20,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 3,
+      "input_tokens": 5970,
+      "output_tokens": 2732,
+      "seconds": 65.0,
+      "resumes": 2,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "PY-09",
+      "language": "python",
+      "category": "configuration",
+      "title": "Payment timeout lowered by a config change",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "configuration",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": null,
+      "top3": null,
+      "model_location_correct": null,
+      "evidence_level": "supported",
+      "reproduction": null,
+      "fix_status": null,
+      "fix_correct": null,
+      "hidden_test_valid": null,
+      "citations_total": 14,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 1,
+      "input_tokens": 1923,
+      "output_tokens": 1496,
+      "seconds": 12.6,
+      "resumes": 0,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "configuration",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "config_change_precedes(30) is true (a config change in the 30 min before onset)"
+          ],
+          "truth_untested": [
+            "in_suspect_range(top_in_app_frame) (no in-app frame or no previous release to compare with)"
+          ],
+          "wrong_refuted": [
+            "code_defect",
+            "regression_from_release",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 7,
+          "results": {
+            "release_correlated(primary_fp)": "false",
+            "in_suspect_range(top_in_app_frame)": "insufficient_data",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "true",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "insufficient_data",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "configuration",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "config_change_precedes(30) is true (a config change in the 30 min before onset)"
+          ],
+          "truth_untested": [
+            "in_suspect_range(top_in_app_frame) (no in-app frame or no previous release to compare with)"
+          ],
+          "wrong_refuted": [
+            "regression_from_release",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 7,
+          "results": {
+            "release_correlated(primary_fp)": "false",
+            "in_suspect_range(top_in_app_frame)": "insufficient_data",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "true",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "insufficient_data",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "PY-10",
+      "language": "python",
+      "category": "infrastructure",
+      "title": "Database unreachable (connection refused)",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "infrastructure",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": null,
+      "top3": null,
+      "model_location_correct": null,
+      "evidence_level": "hypothesis",
+      "reproduction": null,
+      "fix_status": null,
+      "fix_correct": null,
+      "hidden_test_valid": null,
+      "citations_total": 12,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 1,
+      "input_tokens": 1948,
+      "output_tokens": 1477,
+      "seconds": 9.9,
+      "resumes": 0,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "infrastructure",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is false (no deploy in the 30 min before it was first seen)",
+            "config_change_precedes(30) is false (no config change in the 30 min before onset)",
+            "multi_service_errors(connection) is true (connection-class error raised in library code)"
+          ],
+          "truth_untested": [
+            "in_suspect_range(top_in_app_frame) (no in-app frame or no previous release to compare with)"
+          ],
+          "wrong_refuted": [
+            "code_defect",
+            "regression_from_release",
+            "configuration",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "false",
+            "in_suspect_range(top_in_app_frame)": "insufficient_data",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "true",
+            "dependency_diff_nonempty": "insufficient_data",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "infrastructure",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is false (no deploy in the 30 min before it was first seen (this service has deploy history))",
+            "multi_service_errors(connection) is true (connection-class error raised in library code)"
+          ],
+          "truth_untested": [
+            "in_suspect_range(top_in_app_frame) (no in-app frame or no previous release to compare with)",
+            "config_change_precedes(30) (no config change has ever been recorded for this service)"
+          ],
+          "wrong_refuted": [
+            "code_defect",
+            "regression_from_release"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "false",
+            "in_suspect_range(top_in_app_frame)": "insufficient_data",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "true",
+            "dependency_diff_nonempty": "insufficient_data",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "TS-01",
+      "language": "typescript",
+      "category": "code",
+      "title": "Guest checkouts have no account; optional chaining removed",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": null,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 20,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 3,
+      "input_tokens": 6241,
+      "output_tokens": 2919,
+      "seconds": 71.0,
+      "resumes": 3,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "TS-02",
+      "language": "typescript",
+      "category": "code",
+      "title": "Date format changed to day-first, toISOString throws",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": true,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 16,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 4,
+      "input_tokens": 6892,
+      "output_tokens": 3813,
+      "seconds": 68.7,
+      "resumes": 3,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "TS-03",
+      "language": "typescript",
+      "category": "code",
+      "title": "Currency codes lower-cased, exchange-rate lookup misses",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "unknown",
+      "class_correct": false,
+      "root_cause_correct": false,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": null,
+      "evidence_level": "hypothesis",
+      "reproduction": null,
+      "fix_status": null,
+      "fix_correct": null,
+      "hidden_test_valid": true,
+      "citations_total": 9,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 1,
+      "input_tokens": 2725,
+      "output_tokens": 1728,
+      "seconds": 10.8,
+      "resumes": 0,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    },
+    {
+      "id": "TS-04",
+      "language": "typescript",
+      "category": "code",
+      "title": "Method passed as a callback loses `this`",
+      "status": "ok",
+      "error": "",
+      "mode": "llm",
+      "predicted_class": "code_defect",
+      "class_correct": true,
+      "root_cause_correct": true,
+      "top1": true,
+      "top3": true,
+      "model_location_correct": true,
+      "evidence_level": "verified",
+      "reproduction": "reproduced",
+      "fix_status": "verified",
+      "fix_correct": true,
+      "hidden_test_valid": true,
+      "citations_total": 18,
+      "citations_invalid": 0,
+      "model_reports": 1,
+      "model_reports_rejected": 0,
+      "model_calls": 4,
+      "input_tokens": 7905,
+      "output_tokens": 3634,
+      "seconds": 100.5,
+      "resumes": 4,
+      "notes": [],
+      "battery": {
+        "v1": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure",
+            "performance"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "false",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "false"
+          }
+        },
+        "v2": {
+          "truth_class": "regression_from_release",
+          "truth_level": "supported",
+          "truth_refutations": [],
+          "truth_confirmations": [
+            "release_correlated(primary_fp) is true (first seen within 30 min after a deploy)",
+            "in_suspect_range(top_in_app_frame) is true (the top in-app frame's code changed in the release)",
+            "multi_service_errors(connection) is false (not a connection-class error in library code)"
+          ],
+          "truth_untested": [
+            "precedes(error_onset, resource_onset) (no resource metrics in the bundle)",
+            "downstream_error_share>=0.5 (no downstream span data in the bundle)"
+          ],
+          "wrong_refuted": [
+            "configuration",
+            "dependency_change",
+            "external_dependency",
+            "infrastructure"
+          ],
+          "wrong_total": 6,
+          "results": {
+            "release_correlated(primary_fp)": "true",
+            "in_suspect_range(top_in_app_frame)": "true",
+            "precedes(error_onset, resource_onset)": "insufficient_data",
+            "config_change_precedes(30)": "insufficient_data",
+            "downstream_error_share>=0.5": "insufficient_data",
+            "multi_service_errors(connection)": "false",
+            "dependency_diff_nonempty": "false",
+            "metric_shift(p95_latency, x2)": "insufficient_data"
+          }
+        }
+      }
+    }
+  ]
+}

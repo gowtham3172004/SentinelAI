@@ -91,7 +91,15 @@ These are honest limits of this benchmark, not of production use:
 
 See [`results/`](results). Every number comes from a result file in this folder; nothing is estimated. Runs that stopped early are labelled PARTIAL, and scenarios that didn't finish are not counted anywhere.
 
-### Battery v2 (current), 2026-12-21
+### Release validation, 2026-12-24
+
+The [no-model rerun](results/20261224T170254Z-deterministic-none.md) matched the December 21 battery results on every scenario. The first pass completed 21 cases. PY-01 and PY-07 produced no parseable stack trace and Docker copy failed for PY-06. Resuming in the Linux service image completed those three. Each scenario counts once.
+
+The [Groq rerun](results/20261224T170546Z-groq-openai_gpt-oss-120b.md) used `openai/gpt-oss-120b`, a 12,000-character prompt cap and sandbox verification. JS-01, JS-04, PY-02, PY-05 and PY-06 ran first. All five classes were acceptable. The three release cases reproduced, verified and passed hidden tests. The two latent defects lacked a suspected release and scored no location.
+
+Resuming with the remaining 19 cases completed **24/24** after 35 rate-limit resumes. Root cause scored 21/24, class 23/24, reproduction 19/19 attempted, verification 17/22 and hidden tests 19/22. All 366 citation IDs resolved. PY-07 passed on this run, while TS-03 returned an unknown class. The change illustrates model variability. The battery supported both. The timestamp in the result name and historical `finished_at` field identifies the original run start, including when resumed.
+
+### Battery v2, 2026-12-21
 
 | Run | Done | Root cause | Top-3 | Reproduced | Fix verified by Sentinel | Fix correct (hidden test) | Citations valid | Fallbacks |
 |---|---|---|---|---|---|---|---|---|

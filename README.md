@@ -110,7 +110,7 @@ Every investigation keeps a transcript. `sentinelai replay INC-1000` re-runs it 
 
 Results, methodology and limits are in [benchmarks/README.md](benchmarks/README.md). The numbers are published as measured, partial runs included and labelled.
 
-Latest complete run, 2026-12-21: Groq `openai/gpt-oss-120b`, all 24 scenarios, prediction battery v2.
+The [December 24, 2026 run](benchmarks/results/20261224T170546Z-groq-openai_gpt-oss-120b.md) used Groq `openai/gpt-oss-120b` and prediction battery v2 on all 24 scenarios.
 
 | Measure | Result |
 |---|---|
@@ -119,7 +119,7 @@ Latest complete run, 2026-12-21: Groq `openai/gpt-oss-120b`, all 24 scenarios, p
 | Failures reproduced | 19/19 attempted |
 | Fixes verified by Sentinel | 17/22 |
 | Fixes passing the hidden test | 19/22 |
-| Citations valid | 417/417 |
+| Citations resolving to evidence IDs | 366/366 |
 | True cause refuted by the prediction battery | 0/24 (v1: 6/24) |
 
 These are small, controlled projects, so treat the numbers as a sanity check, not a production accuracy claim.

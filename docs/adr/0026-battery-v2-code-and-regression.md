@@ -171,6 +171,8 @@ The v2 run also completed all 24 scenarios.
 
 **PY-07 re-run:** attempted on 2026-12-21 to tell model variance apart from a reaction to the v2 battery text. It was blocked by repeated Groq rate limits (the daily token budget was spent by the full run), so it is **unresolved**. Re-run it with `sentinelai benchmark run --provider groq --model openai/gpt-oss-120b --max-prompt-chars 12000 --only PY-07` once the quota resets.
 
+**December 24 follow-up.** The [repeat run](../../benchmarks/README.md#release-validation-2026-12-24) matched all 24 no-model comparisons. Groq reproduced PY-07 and verified a correct fix. The model returned an unknown class on TS-03. These runs cannot isolate the effect of prompt changes from sampling variability.
+
 ## Alternatives considered
 
 - **Drop `in_suspect_range` for code entirely:** loses the strongest positive evidence for code causes. Rejected; soft `t` keeps it.
