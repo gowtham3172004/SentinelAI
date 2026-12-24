@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 
 import pytest
 from hypothesis import given
@@ -11,6 +12,7 @@ from sentinelai.domain.llm import (
     StructuredMode,
     extract_json_object,
     modes_to_try,
+    parse_anthropic_rate_limit_headers,
     parse_duration_s,
     parse_rate_limit_headers,
 )
@@ -123,3 +125,44 @@ def test_extract_json_object_roundtrip_property(obj: dict[str, object], prose: s
     snippet = extract_json_object(text)
     assert snippet is not None
     assert json.loads(snippet) == obj
+
+
+NOW = datetime(2026, 12, 1, 12, 0, 0, tzinfo=UTC)
+
+
+def test_anthropic_rate_limit_headers_use_timestamps_and_input_bucket() -> None:
+    snapshot = parse_anthropic_rate_limit_headers(
+        {
+            "Anthropic-RateLimit-Requests-Limit": "50",
+            "anthropic-ratelimit-requests-remaining": "49",
+            "anthropic-ratelimit-requests-reset": "2026-12-01T12:00:05Z",
+            "anthropic-ratelimit-input-tokens-limit": "40000",
+            "anthropic-ratelimit-input-tokens-remaining": "100",
+            "anthropic-ratelimit-input-tokens-reset": "2026-12-01T11:59:00+00:00",
+            "retry-after": "3",
+        },
+        NOW,
+    )
+    assert (snapshot.limit_requests, snapshot.remaining_requests) == (50, 49)
+    assert snapshot.reset_requests_s == 5.0
+    assert (snapshot.limit_tokens, snapshot.remaining_tokens) == (40000, 100)
+    assert snapshot.reset_tokens_s == 0.0  # already past: never negative
+    assert snapshot.retry_after_s == 3.0
+
+
+def test_anthropic_rate_limit_headers_prefer_combined_tokens_and_tolerate_garbage() -> None:
+    snapshot = parse_anthropic_rate_limit_headers(
+        {
+            "anthropic-ratelimit-tokens-limit": "90000",
+            "anthropic-ratelimit-input-tokens-limit": "40000",
+            "anthropic-ratelimit-tokens-reset": "not-a-time",
+            "anthropic-ratelimit-requests-reset": "2026-12-01T12:00:05",  # no zone: unusable
+        },
+        NOW,
+    )
+    assert snapshot.limit_tokens == 90000
+    assert snapshot.reset_tokens_s is None
+    assert snapshot.reset_requests_s is None
+    assert parse_anthropic_rate_limit_headers({}, NOW) == parse_anthropic_rate_limit_headers(
+        {"unrelated": "1"}, NOW
+    )

@@ -34,3 +34,6 @@ secrets.env
 
 # Generated demo workspace (target repo, runtime env, logs, events)
 /.demo/
+
+# Production bundle backups (database dumps contain tenant data)
+/deploy/backups/

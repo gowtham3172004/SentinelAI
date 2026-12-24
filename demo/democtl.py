@@ -37,7 +37,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 import httpx
 import yaml
@@ -361,8 +361,21 @@ def plan_traffic(seed: int, count: int) -> list[PlannedRequest]:
     return plan
 
 
+class _Response(Protocol):
+    @property
+    def status_code(self) -> int: ...
+
+    def json(self) -> Any: ...
+
+
+class HttpClient(Protocol):
+    """What the traffic runner needs: an httpx client, or a TestClient (httpx or httpx2)."""
+
+    def request(self, method: str, url: str, *, json: Any = None) -> _Response: ...
+
+
 def run_traffic(
-    client: httpx.Client, plan: list[PlannedRequest], *, rate_per_s: float = 0
+    client: HttpClient, plan: list[PlannedRequest], *, rate_per_s: float = 0
 ) -> Counter[tuple[str, int]]:
     """Send ``plan`` and count (label, status). ``{last}`` is the most recent created order."""
     results: Counter[tuple[str, int]] = Counter()

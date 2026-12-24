@@ -92,3 +92,24 @@ jobs:
           uv run sentinelai version
           uv run sentinelai providers list --json
           uv run sentinelai doctor --json
+
+  image:
+    name: container image + deploy bundle
+    needs: static
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the service image
+        run: docker build -t sentinelai:ci .
+      - name: Smoke-test the image (runs as non-root)
+        run: |
+          test "$(docker run --rm --entrypoint id sentinelai:ci -u)" = "10002"
+          docker run --rm sentinelai:ci version
+          docker run --rm sentinelai:ci providers list --json > /dev/null
+      - name: Validate the production compose bundle
+        run: |
+          cp deploy/.env.example deploy/.env
+          sed -i -e 's|^SENTINELAI_TARGET_CONFIG=$|SENTINELAI_TARGET_CONFIG=/tmp/sentinel.yaml|' \
+                 -e 's|PASSWORD=$|PASSWORD=ci-placeholder-not-a-secret|' \
+                 -e 's|TOKEN=$|TOKEN=ci-placeholder|' -e 's|SECRET=$|SECRET=ci-placeholder|' deploy/.env
+          docker compose -f deploy/compose.yaml --env-file deploy/.env config --quiet

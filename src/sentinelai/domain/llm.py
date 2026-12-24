@@ -10,6 +10,7 @@ import json
 import math
 import re
 from collections.abc import Mapping
+from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
@@ -221,6 +222,41 @@ def parse_rate_limit_headers(headers: Mapping[str, str]) -> RateLimitSnapshot:
         limit_tokens=_int_or_none(lowered.get("x-ratelimit-limit-tokens")),
         remaining_tokens=_int_or_none(lowered.get("x-ratelimit-remaining-tokens")),
         reset_tokens_s=parse_duration_s(lowered.get("x-ratelimit-reset-tokens")),
+        retry_after_s=parse_duration_s(lowered.get("retry-after")),
+    )
+
+
+def _seconds_until(timestamp: str | None, now: datetime) -> float | None:
+    """Seconds from ``now`` until an RFC 3339 timestamp (never negative); ``None`` if invalid."""
+    if not timestamp:
+        return None
+    try:
+        moment = datetime.fromisoformat(timestamp.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if moment.tzinfo is None or now.tzinfo is None:
+        return None
+    return max(0.0, (moment - now).total_seconds())
+
+
+def parse_anthropic_rate_limit_headers(
+    headers: Mapping[str, str], now: datetime
+) -> RateLimitSnapshot:
+    """Read Anthropic's ``anthropic-ratelimit-*`` headers (resets are RFC 3339 timestamps).
+
+    Token figures use the combined ``tokens`` bucket when sent, else the input-token bucket,
+    which is the one prompts exhaust first.
+    """
+    lowered = {key.lower(): value for key, value in headers.items()}
+    prefix = "anthropic-ratelimit-"
+    tokens = "tokens" if f"{prefix}tokens-limit" in lowered else "input-tokens"
+    return RateLimitSnapshot(
+        limit_requests=_int_or_none(lowered.get(f"{prefix}requests-limit")),
+        remaining_requests=_int_or_none(lowered.get(f"{prefix}requests-remaining")),
+        reset_requests_s=_seconds_until(lowered.get(f"{prefix}requests-reset"), now),
+        limit_tokens=_int_or_none(lowered.get(f"{prefix}{tokens}-limit")),
+        remaining_tokens=_int_or_none(lowered.get(f"{prefix}{tokens}-remaining")),
+        reset_tokens_s=_seconds_until(lowered.get(f"{prefix}{tokens}-reset"), now),
         retry_after_s=parse_duration_s(lowered.get("retry-after")),
     )
 

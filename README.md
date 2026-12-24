@@ -1,14 +1,31 @@
 # Sentinel AI
 
+[![ci](https://github.com/gowtham3172004/SentinelAI/actions/workflows/ci.yml/badge.svg)](https://github.com/gowtham3172004/SentinelAI/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/gowtham3172004/SentinelAI?include_prereleases)](https://github.com/gowtham3172004/SentinelAI/releases)
+[![licence](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
+
 An evidence-driven production reliability engineer. It detects incidents, investigates them against the deployed code, reproduces failures in a sandbox, and prepares verified fixes that a human approves. When the evidence doesn't justify a code change, it says so.
 
-> **Status: milestone 2 (telemetry ingestion and deterministic incident detection).**
+> **Status: v0.2.0, milestone 2 (telemetry ingestion and deterministic incident detection).**
 > - **Working today:** ingest logs from any stack (JSON files, NDJSON/HTTP, OTLP), fingerprint errors, detect incidents, correlate them with deploys and config changes, and classify code vs configuration vs infrastructure failures, with reasons.
 > - **Not yet built:** the investigation, reproduction and patch workflow comes in later milestones.
 >
-> **Connect your project:** [docs/guides/connecting-your-project.md](docs/guides/connecting-your-project.md). Roadmap: [docs/design/10-roadmap.md](docs/design/10-roadmap.md).
+> **Deploy:** [docs/guides/deploying.md](docs/guides/deploying.md). **Connect your project:** [docs/guides/connecting-your-project.md](docs/guides/connecting-your-project.md). Roadmap: [docs/design/10-roadmap.md](docs/design/10-roadmap.md).
 
-## Quick start (Windows, Linux, macOS)
+## Deploy in five minutes (Docker)
+
+```sh
+git clone https://github.com/gowtham3172004/SentinelAI.git && cd SentinelAI
+cp deploy/.env.example deploy/.env      # fill in: version, path to your sentinel.yaml, secrets
+docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --wait
+curl -fsS http://127.0.0.1:8090/healthz
+```
+
+This runs the published image (`ghcr.io/gowtham3172004/sentinelai`) with PostgreSQL. Services use an unprivileged database login, and on-demand backups are included. Then point your log shipper and CI at it ([connecting-your-project.md](docs/guides/connecting-your-project.md)).
+
+To try it on the bundled demo service instead, see [demo/README.md](demo/README.md).
+
+## Develop or run from source (Windows, Linux, macOS)
 
 Requirements: Python 3.12 and [uv](https://docs.astral.sh/uv/). Every command below works the same in PowerShell, cmd, bash and zsh.
 
@@ -24,8 +41,10 @@ uv run sentinelai config path    # shows where it is
 Add at least one model provider key to the secrets file (or set it as an environment variable):
 
 ```sh
-GROQ_API_KEY=...        # primary (free tier)
-GEMINI_API_KEY=...      # second provider, for independent evaluation
+ANTHROPIC_API_KEY=...   # Claude
+OPENAI_API_KEY=...      # OpenAI
+GEMINI_API_KEY=...      # Google Gemini
+GROQ_API_KEY=...        # free tier, open-weight models
 ```
 
 Then check what the provider actually offers:
@@ -35,19 +54,21 @@ uv run sentinelai providers list
 uv run sentinelai providers probe groq                         # suggested models
 uv run sentinelai providers probe groq -m openai/gpt-oss-120b  # a specific model
 uv run sentinelai providers probe groq --out out/groq-probe.json
-uv run sentinelai providers try groq llama-3.1-8b-instant "Say hello"
+uv run sentinelai providers try anthropic claude-haiku-5-5 "Say hello"
 ```
 
 `probe` uses tiny prompts, runs sequentially, and stops on the first rate-limit response to protect free-tier quotas. Every command accepts `--json` for scripting.
 
 ### Supported providers
 
-Any OpenAI-compatible endpoint works through one adapter:
+Claude uses the official Anthropic SDK; every other provider uses one OpenAI-compatible adapter ([ADR-024](docs/adr/0024-native-provider-adapters.md)):
 
 | Provider | Key variable | Notes |
 |---|---|---|
-| groq | `GROQ_API_KEY` | Primary free tier |
-| gemini | `GEMINI_API_KEY` | Different model family; judge candidate |
+| anthropic | `ANTHROPIC_API_KEY` | Claude (Opus, Sonnet, Haiku); schema-enforced JSON |
+| openai | `OPENAI_API_KEY` | OpenAI models |
+| gemini | `GEMINI_API_KEY` | Google Gemini (OpenAI-compatible endpoint) |
+| groq | `GROQ_API_KEY` | Free tier, open-weight models |
 | openrouter | `OPENROUTER_API_KEY` | Free `:free` models |
 | cerebras | `CEREBRAS_API_KEY` | |
 | mistral | `MISTRAL_API_KEY` | |
@@ -109,6 +130,10 @@ Docker, WSL2 and the Linux sandbox host are needed from Phase 1 and Phase 4. `se
 - [docs/README.md](docs/README.md): index of the consolidated specification.
 - [docs/design/13-phase-0-plan.md](docs/design/13-phase-0-plan.md): the current phase.
 
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+
 ## Licence
 
-Apache-2.0 (provisional, pending the dependency licence review in P0-13). See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The automated dependency licence allow-list check (P0-13) is still to do.

@@ -46,7 +46,7 @@ def _context_or_skip(provider: str) -> Context:
     return ctx
 
 
-@pytest.mark.parametrize("provider", ["groq", "gemini"])
+@pytest.mark.parametrize("provider", ["groq", "gemini", "anthropic", "openai"])
 async def test_live_structured_round_trip(provider: str) -> None:
     ctx = _context_or_skip(provider)
     spec = ctx.registry.provider(provider)

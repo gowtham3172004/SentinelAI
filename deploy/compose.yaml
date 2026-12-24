@@ -1,0 +1,106 @@
+# Sentinel AI production bundle: one host, Docker Compose, published image (docs/guides/deploying.md).
+#
+#   cp deploy/.env.example deploy/.env      # fill in every value (file is git-ignored)
+#   docker compose -f deploy/compose.yaml --env-file deploy/.env up -d
+#
+# - PostgreSQL is reachable only on the internal network; no port is published.
+# - Services connect with a dedicated, unprivileged login (never the superuser).
+# - The ingest API binds to 127.0.0.1 by default: put a TLS reverse proxy in front of it, or
+#   set SENTINELAI_INGEST_BIND to a private interface your log shippers can reach.
+name: sentinelai-prod
+
+x-image: &image ${SENTINELAI_IMAGE:-ghcr.io/gowtham3172004/sentinelai}:${SENTINELAI_VERSION:?set SENTINELAI_VERSION (e.g. 0.2.0) in deploy/.env}
+
+x-service-env: &service-env
+  SENTINELAI_DATABASE_URL: postgresql://sentinel_telemetry:${SENTINELAI_TELEMETRY_DB_PASSWORD:?set in deploy/.env}@postgres:5432/sentinel
+  SENTINELAI_INGEST_TOKEN: ${SENTINELAI_INGEST_TOKEN:?set in deploy/.env}
+  SENTINELAI_RELEASE_WEBHOOK_SECRET: ${SENTINELAI_RELEASE_WEBHOOK_SECRET:?set in deploy/.env}
+  SENTINELAI_TENANT: ${SENTINELAI_TENANT:-default}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${SENTINELAI_ADMIN_DB_PASSWORD:?set in deploy/.env}
+      POSTGRES_DB: sentinel
+      TZ: UTC
+    command: ["postgres", "-c", "timezone=UTC", "-c", "log_timezone=UTC"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sentinel"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One-shot: apply migrations, then create or rotate the services' login. Safe to re-run;
+  # every `up` re-runs it, so upgrading the image upgrades the schema first.
+  setup:
+    image: *image
+    entrypoint: ["sh", "-c"]
+    command:
+      - sentinelai db upgrade && sentinelai db create-login sentinel_telemetry --group r_telemetry --password-env SENTINELAI_TELEMETRY_DB_PASSWORD
+    environment:
+      SENTINELAI_ADMIN_DATABASE_URL: postgresql://postgres:${SENTINELAI_ADMIN_DB_PASSWORD:?set in deploy/.env}@postgres:5432/sentinel
+      SENTINELAI_TELEMETRY_DB_PASSWORD: ${SENTINELAI_TELEMETRY_DB_PASSWORD:?set in deploy/.env}
+    networks: [backend]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+
+  ingest:
+    image: *image
+    restart: unless-stopped
+    command: ["serve", "ingest", "--host", "0.0.0.0", "--port", "8090",
+              "--target-config", "/config/sentinel.yaml"]
+    environment: *service-env
+    volumes:
+      - ${SENTINELAI_TARGET_CONFIG:?set SENTINELAI_TARGET_CONFIG to your sentinel.yaml}:/config/sentinel.yaml:ro
+    ports:
+      - "${SENTINELAI_INGEST_BIND:-127.0.0.1}:${SENTINELAI_INGEST_PORT:-8090}:8090"
+    networks: [backend]
+    depends_on:
+      setup: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz')\""]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  detect:
+    image: *image
+    restart: unless-stopped
+    command: ["detect", "run", "--target-config", "/config/sentinel.yaml"]
+    environment: *service-env
+    volumes:
+      - ${SENTINELAI_TARGET_CONFIG:?set SENTINELAI_TARGET_CONFIG to your sentinel.yaml}:/config/sentinel.yaml:ro
+    networks: [backend]
+    depends_on:
+      setup: {condition: service_completed_successfully}
+
+  # On demand:  docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm backup
+  # Writes a compressed, restorable dump to ./backups next to this file.
+  backup:
+    profiles: ["backup"]
+    image: pgvector/pgvector:pg16
+    entrypoint: ["sh", "-c"]
+    command:
+      - pg_dump --format=custom --file=/backups/sentinel-$$(date -u +%Y%m%dT%H%M%SZ).dump sentinel && ls -l /backups
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${SENTINELAI_ADMIN_DB_PASSWORD:?set in deploy/.env}
+    volumes:
+      - ./backups:/backups
+    networks: [backend]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+networks:
+  backend: {}
+
+volumes:
+  pgdata:
