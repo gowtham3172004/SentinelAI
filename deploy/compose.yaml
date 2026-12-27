@@ -1,7 +1,7 @@
 # Sentinel AI production bundle: one host, Docker Compose, published image (docs/guides/deploying.md).
 #
-#   sentinelai deploy init --target-config /path/to/sentinel.yaml   # writes deploy/.env (secrets)
-#   docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --wait
+#   sentinelai deploy init      # writes sentinel-deploy/ (this file, .env with fresh secrets)
+#   sentinelai up               # = docker compose -f compose.yaml --env-file .env up -d --wait
 #
 # Services: postgres, setup (migrations + logins), ingest (HTTP API), detect (rules),
 # worker (investigations + notifications), backup (on demand).
@@ -11,12 +11,12 @@
 #   set SENTINELAI_INGEST_BIND to a private interface your log shippers can reach.
 name: sentinelai-prod
 
-x-image: &image ${SENTINELAI_IMAGE:-ghcr.io/gowtham3172004/sentinelai}:${SENTINELAI_VERSION:?set SENTINELAI_VERSION (e.g. 0.2.0) in deploy/.env}
+x-image: &image ${SENTINELAI_IMAGE:-ghcr.io/gowtham3172004/sentinelai}:${SENTINELAI_VERSION:?set SENTINELAI_VERSION in .env}
 
 x-service-env: &service-env
-  SENTINELAI_DATABASE_URL: postgresql://sentinel_telemetry:${SENTINELAI_TELEMETRY_DB_PASSWORD:?set in deploy/.env}@postgres:5432/sentinel
-  SENTINELAI_INGEST_TOKEN: ${SENTINELAI_INGEST_TOKEN:?set in deploy/.env}
-  SENTINELAI_RELEASE_WEBHOOK_SECRET: ${SENTINELAI_RELEASE_WEBHOOK_SECRET:?set in deploy/.env}
+  SENTINELAI_DATABASE_URL: postgresql://sentinel_telemetry:${SENTINELAI_TELEMETRY_DB_PASSWORD:?set in .env}@postgres:5432/sentinel
+  SENTINELAI_INGEST_TOKEN: ${SENTINELAI_INGEST_TOKEN:?set in .env}
+  SENTINELAI_RELEASE_WEBHOOK_SECRET: ${SENTINELAI_RELEASE_WEBHOOK_SECRET:?set in .env}
   SENTINELAI_TENANT: ${SENTINELAI_TENANT:-default}
 
 services:
@@ -25,7 +25,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${SENTINELAI_ADMIN_DB_PASSWORD:?set in deploy/.env}
+      POSTGRES_PASSWORD: ${SENTINELAI_ADMIN_DB_PASSWORD:?set in .env}
       POSTGRES_DB: sentinel
       TZ: UTC
     command: ["postgres", "-c", "timezone=UTC", "-c", "log_timezone=UTC"]
@@ -49,9 +49,9 @@ services:
         && sentinelai db create-login sentinel_telemetry --group r_telemetry --password-env SENTINELAI_TELEMETRY_DB_PASSWORD
         && sentinelai db create-login sentinel_worker --group r_orch --password-env SENTINELAI_WORKER_DB_PASSWORD
     environment:
-      SENTINELAI_ADMIN_DATABASE_URL: postgresql://postgres:${SENTINELAI_ADMIN_DB_PASSWORD:?set in deploy/.env}@postgres:5432/sentinel
-      SENTINELAI_TELEMETRY_DB_PASSWORD: ${SENTINELAI_TELEMETRY_DB_PASSWORD:?set in deploy/.env}
-      SENTINELAI_WORKER_DB_PASSWORD: ${SENTINELAI_WORKER_DB_PASSWORD:?set in deploy/.env}
+      SENTINELAI_ADMIN_DATABASE_URL: postgresql://postgres:${SENTINELAI_ADMIN_DB_PASSWORD:?set in .env}@postgres:5432/sentinel
+      SENTINELAI_TELEMETRY_DB_PASSWORD: ${SENTINELAI_TELEMETRY_DB_PASSWORD:?set in .env}
+      SENTINELAI_WORKER_DB_PASSWORD: ${SENTINELAI_WORKER_DB_PASSWORD:?set in .env}
     networks: [backend]
     depends_on:
       postgres: {condition: service_healthy}
@@ -95,13 +95,22 @@ services:
     restart: unless-stopped
     command: ["worker", "--target-config", "/config/sentinel.yaml"]
     environment:
-      SENTINELAI_DATABASE_URL: postgresql://sentinel_worker:${SENTINELAI_WORKER_DB_PASSWORD:?set in deploy/.env}@postgres:5432/sentinel
+      SENTINELAI_DATABASE_URL: postgresql://sentinel_worker:${SENTINELAI_WORKER_DB_PASSWORD:?set in .env}@postgres:5432/sentinel
       SENTINELAI_TENANT: ${SENTINELAI_TENANT:-default}
       SENTINELAI_LLM_PROVIDER: ${SENTINELAI_LLM_PROVIDER:-}
       SENTINELAI_LLM_MODEL: ${SENTINELAI_LLM_MODEL:-}
       SENTINELAI_WEBHOOK_URL: ${SENTINELAI_WEBHOOK_URL:-}
       SENTINELAI_WEBHOOK_SECRET: ${SENTINELAI_WEBHOOK_SECRET:-}
       SENTINELAI_GIT_TOKEN: ${SENTINELAI_GIT_TOKEN:-}
+      SENTINELAI_SMTP_HOST: ${SENTINELAI_SMTP_HOST:-}
+      SENTINELAI_SMTP_PORT: ${SENTINELAI_SMTP_PORT:-587}
+      SENTINELAI_SMTP_SECURITY: ${SENTINELAI_SMTP_SECURITY:-starttls}
+      SENTINELAI_SMTP_USERNAME: ${SENTINELAI_SMTP_USERNAME:-}
+      SENTINELAI_SMTP_PASSWORD: ${SENTINELAI_SMTP_PASSWORD:-}
+      SENTINELAI_SMTP_FROM: ${SENTINELAI_SMTP_FROM:-}
+      SENTINELAI_SMTP_TO: ${SENTINELAI_SMTP_TO:-}
+      SENTINELAI_SANDBOX_DOCKER_HOST: ${SENTINELAI_SANDBOX_DOCKER_HOST:-}
+      SENTINELAI_SANDBOX_RUNTIME: ${SENTINELAI_SANDBOX_RUNTIME:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -113,7 +122,7 @@ services:
     depends_on:
       setup: {condition: service_completed_successfully}
 
-  # On demand:  docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm backup
+  # On demand:  sentinelai backup   (or: docker compose ... run --rm backup)
   # Writes a compressed, restorable dump to ./backups next to this file.
   backup:
     profiles: ["backup"]
@@ -124,7 +133,7 @@ services:
     environment:
       PGHOST: postgres
       PGUSER: postgres
-      PGPASSWORD: ${SENTINELAI_ADMIN_DB_PASSWORD:?set in deploy/.env}
+      PGPASSWORD: ${SENTINELAI_ADMIN_DB_PASSWORD:?set in .env}
     volumes:
       - ./backups:/backups
     networks: [backend]

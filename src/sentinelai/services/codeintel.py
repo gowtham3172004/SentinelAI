@@ -107,6 +107,11 @@ class CodeIntel:
             return None
         return data.decode("utf-8", "replace"), hashlib.sha256(data).hexdigest()
 
+    def read_text(self, sha: str, path: str) -> str | None:
+        """Whole file text at a revision, or ``None`` if it does not exist."""
+        loaded = self._text(require_sha(sha), safe_repo_path(path))
+        return loaded[0] if loaded else None
+
     def symbols(self, sha: str, path: str) -> list[Symbol]:
         key = (require_sha(sha), safe_repo_path(path))
         if key not in self._symbols:

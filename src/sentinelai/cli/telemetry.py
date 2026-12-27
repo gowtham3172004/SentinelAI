@@ -25,6 +25,7 @@ from sentinelai.adapters.db.telemetry_store import PgTelemetryStore, resolve_ten
 from sentinelai.adapters.redaction import redact
 from sentinelai.apps.tail import read_new_lines
 from sentinelai.cli.code import open_mirror
+from sentinelai.cli.setup import run_in_deployment
 from sentinelai.config.settings import Settings
 from sentinelai.config.target import TargetConfig, load_target_config
 from sentinelai.domain.codeintel import CodeIntelError
@@ -59,6 +60,7 @@ def _settings() -> Settings:
 
 def _database_url(settings: Settings) -> SecretStr:
     if settings.database_url is None:
+        run_in_deployment()
         err_console.print("[red]error:[/red] set SENTINELAI_DATABASE_URL")
         raise typer.Exit(2)
     return settings.database_url

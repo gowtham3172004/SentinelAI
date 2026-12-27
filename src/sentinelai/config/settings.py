@@ -54,6 +54,20 @@ class Settings(BaseSettings):
     webhook_secret: SecretStr | None = None  # HMAC-signs generic webhooks
     webhook_format: Literal["auto", "slack", "discord", "generic"] = "auto"
 
+    # Email (SMTP): full reports with evidence and suggested fixes.
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_from: str | None = None
+    smtp_to: str | None = None  # comma-separated recipients
+
+    # Sandbox (reproduction and fix verification; enable in sentinel.yaml `sandbox.enabled`).
+    sandbox_docker: str = "docker"  # the docker command, e.g. "wsl.exe -d Ubuntu -- docker"
+    sandbox_docker_host: str | None = None  # e.g. ssh://user@sandbox-vm (recommended)
+    sandbox_runtime: str | None = None  # e.g. runsc (gVisor)
+
     # Token for cloning a private https repository (sent as a header, never in a URL or argv).
     git_token: SecretStr | None = None
 

@@ -262,6 +262,9 @@ class FinalReport:
     warnings: tuple[str, ...]
     bundle_sha256: str
     evidence: tuple[tuple[str, str, str], ...]  # (id, kind, title)
+    # Sandbox reproduction and suggested fix (plain dicts; see domain.remediation).
+    reproduction: dict[str, object] | None = None
+    fix: dict[str, object] | None = None
 
     def to_json(self) -> dict[str, object]:
         return {
@@ -277,6 +280,7 @@ class FinalReport:
                            for c in self.candidates],
             "warnings": list(self.warnings), "bundle_sha256": self.bundle_sha256,
             "evidence": [{"id": i, "kind": k, "title": t} for i, k, t in self.evidence],
+            "reproduction": self.reproduction, "fix": self.fix,
         }  # fmt: skip
 
 
@@ -313,9 +317,67 @@ def render_markdown(report: FinalReport) -> str:
             lines.append(f"- **{h.key} [{h.verdict}]{mark}** {h.statement}  ")
             lines.append(f"  {h.incident_class.value} → {h.remediation.value}. {h.rationale}  ")
             lines.append(f"  Evidence: {cites}")
+    lines += _reproduction_lines(report.reproduction) + _fix_lines(report.fix)
     if report.warnings:
         lines += ["", "## Checks and caveats", ""] + [f"- {w}" for w in report.warnings]
     lines += ["", "## Evidence", "", "| ID | Kind | Title |", "|---|---|---|"]
     lines += [f"| {i} | {k} | {t} |" for i, k, t in report.evidence]
     lines += ["", f"Evidence bundle SHA-256: `{report.bundle_sha256}`", ""]
     return "\n".join(lines)
+
+
+_REPRO_TEXT = {
+    "reproduced": "Reproduced in the sandbox: the test fails the same way production fails.",
+    "not_reproduced": "Not reproduced: the test did not fail the way production fails.",
+    "skipped": "Not attempted.",
+    "error": "The sandbox could not run the test.",
+}
+_FIX_TEXT = {
+    "verified": "Verified in the sandbox: the reproduction test now passes.",
+    "failed_verification": "NOT verified: the tests still fail with this change.",
+    "unverified": "Not verified (no sandbox reproduction). Review and test it before use.",
+    "rejected": "No acceptable fix was produced.",
+    "skipped": "Not attempted.",
+}
+
+
+def _fence(text: str, lang: str = "") -> list[str]:
+    body = text.rstrip() or "(empty)"
+    fence = "````" if "```" in body else "```"  # a longer fence keeps embedded fences literal
+    return [f"{fence}{lang}", body, fence]
+
+
+def _reproduction_lines(repro: dict[str, object] | None) -> list[str]:
+    if not repro:
+        return []
+    status = str(repro.get("status"))
+    lines = [
+        "",
+        "## Reproduction",
+        "",
+        f"**{_REPRO_TEXT.get(status, status)}** {repro.get('detail') or ''}",
+    ]
+    if repro.get("test_code"):
+        lines += ["", f"Test `{repro.get('test_path')}`:", "", *_fence(str(repro["test_code"]))]
+    if repro.get("output"):
+        lines += ["", "Sandbox output (excerpt):", "", *_fence(str(repro["output"])[-3000:])]
+    return lines
+
+
+def _fix_lines(fix: dict[str, object] | None) -> list[str]:
+    if not fix:
+        return []
+    status = str(fix.get("status"))
+    lines = ["", "## Suggested fix", "", f"**{_FIX_TEXT.get(status, status)}**"]
+    if fix.get("summary"):
+        lines += ["", str(fix["summary"])]
+    if fix.get("rationale"):
+        lines += ["", str(fix["rationale"])]
+    if fix.get("diff"):
+        lines += ["", *_fence(str(fix["diff"]), "diff")]
+    if fix.get("detail"):
+        lines += ["", str(fix["detail"])]
+    if fix.get("output"):
+        lines += ["", "Verification output (excerpt):", "", *_fence(str(fix["output"])[-2000:])]
+    lines += ["", "Sentinel never changes your code. Apply the fix yourself after review."]
+    return lines

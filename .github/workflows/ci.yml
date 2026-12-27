@@ -86,7 +86,7 @@ jobs:
       - run: uv sync --locked
       # Portability check on every OS. Database tests need a service container (Linux only), so
       # they run in the job above, which also owns the coverage gate for the whole suite.
-      - run: uv run pytest -m "not db and not live"
+      - run: uv run pytest -m "not db and not live and not sandbox"
       - name: CLI smoke test
         run: |
           uv run sentinelai version
@@ -124,15 +124,17 @@ jobs:
           docker compose -f deploy/compose.yaml --env-file deploy/.env config --quiet
       - name: Run the production bundle (every service healthy and staying up)
         run: |
-          docker run --rm -v "$PWD":/w -w /w -u "$(id -u)" sentinelai:ci deploy init             --target-config demo/app/sentinel.yaml --out /w/deploy/.env.ci
-          sed -i -e "s|^SENTINELAI_TARGET_CONFIG=.*|SENTINELAI_TARGET_CONFIG=$PWD/demo/app/sentinel.yaml|"                  -e "s|^SENTINELAI_VERSION=.*|SENTINELAI_VERSION=ci|" deploy/.env.ci
-          echo "SENTINELAI_IMAGE=sentinelai" >> deploy/.env.ci
-          DC="docker compose -f deploy/compose.yaml --env-file deploy/.env.ci"
+          docker run --rm -v "$PWD":/w -w /w -u "$(id -u)" sentinelai:ci deploy init --target-config demo/app/sentinel.yaml --dir /w/.ci-deploy
+          sed -i -e "s|^SENTINELAI_TARGET_CONFIG=.*|SENTINELAI_TARGET_CONFIG=$PWD/demo/app/sentinel.yaml|" -e "s|^SENTINELAI_VERSION=.*|SENTINELAI_VERSION=ci|" .ci-deploy/.env
+          echo "SENTINELAI_IMAGE=sentinelai" >> .ci-deploy/.env
+          cmp .ci-deploy/compose.yaml deploy/compose.yaml
+          DC="docker compose -f .ci-deploy/compose.yaml --env-file .ci-deploy/.env"
           $DC up -d --wait
           sleep 15
           $DC ps
           test "$($DC ps worker --format '{{.State}}')" = "running"
           test "$($DC ps detect --format '{{.State}}')" = "running"
           $DC exec -T worker sentinelai incidents list
+          $DC exec -T worker docker --version
           curl -fsS http://127.0.0.1:8090/healthz
           $DC down -v

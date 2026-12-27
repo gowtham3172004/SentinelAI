@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Protocol
 
 from sentinelai.domain.codeintel import BlameLine, Commit, GrepHit
 from sentinelai.domain.llm import CompletionRequest, CompletionResult
+from sentinelai.domain.remediation import SandboxResult
 
 
 class LLMProvider(Protocol):
@@ -45,3 +47,17 @@ class GitReader(Protocol):
     ) -> list[GrepHit]: ...
 
     def archive(self, sha: str) -> tuple[bytes, str]: ...
+
+
+class Sandbox(Protocol):
+    """Runs commands against a copy of the code, isolated from the network and the host.
+
+    ``prepare`` builds a reusable environment for a revision (dependencies installed); ``run``
+    starts a fresh, network-less container from it with ``files`` written on top.
+    """
+
+    def prepare(self, revision: str, archive: bytes, setup: str) -> str: ...
+
+    def run(
+        self, environment: str, files: Mapping[str, bytes], command: str, *, timeout_s: float
+    ) -> SandboxResult: ...

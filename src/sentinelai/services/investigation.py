@@ -1,4 +1,6 @@
-"""Investigation workflow (lean MVP increment 5).
+"""Investigation building blocks: facts, evidence, prompts and report assembly.
+
+The workflow itself is the LangGraph graph in ``services.graph``.
 
     facts ─► evidence bundle (frozen, hashed) ─► model report ─► checks ─► final report
                                    └─────────── or a deterministic report ───────────┘
@@ -31,20 +33,13 @@ from sentinelai.domain.investigation import (
     EvidenceBundle,
     FinalReport,
     ModelReport,
-    Onset,
-    check_report,
-    precedence_violations,
 )
 from sentinelai.domain.llm import (
-    ChatMessage,
     ModelCapabilities,
-    ProviderError,
-    Role,
     Usage,
 )
 from sentinelai.services.codeintel import CodeIntel, Localization
 from sentinelai.services.ports import LLMProvider
-from sentinelai.services.structured import StructuredOutputError, complete_structured
 
 REMEDIATION_FOR: dict[IncidentClass, RemediationCategory] = {
     IncidentClass.CODE_DEFECT: RemediationCategory.CODE_PATCH,
@@ -265,64 +260,10 @@ def render_prompt(bundle: EvidenceBundle, budget: int) -> tuple[str, list[str]]:
     return "\n".join(parts), omitted
 
 
-# --------------------------------------------------------------------------- investigator
+# --------------------------------------------------------------------------- helpers
 
 
-async def investigate(facts: IncidentFacts, *, codeintel: CodeIntel | None,
-                      model: ModelChoice | None) -> Outcome:  # fmt: skip
-    localization = _localize(facts, codeintel)
-    builder, candidates = gather_evidence(facts, localization, codeintel)
-    bundle = builder.freeze()
-    warnings = list(bundle.notes)
-    onsets = [Onset(f"{r.kind} {r.version}", r.at) for r in facts.releases]
-    rivals_after = precedence_violations(onsets, facts.first_seen)
-    warnings += [f"ruled out by precedence: {v}" for v in rivals_after]
-
-    if model is None:
-        warnings.append("no model configured: deterministic report (no data left Sentinel)")
-        return Outcome(bundle, _deterministic(facts, bundle, candidates, warnings), Usage())
-
-    usage = Usage()
-    prompt, omitted = render_prompt(bundle, model.max_prompt_chars)
-    if omitted:
-        warnings.append(f"left out of the model prompt for size: {', '.join(omitted)}")
-    messages: list[ChatMessage] = [
-        ChatMessage(role=Role.SYSTEM, content=SYSTEM_PROMPT),
-        ChatMessage(role=Role.USER, content=f"Evidence bundle {bundle.sha256[:12]}:\n\n{prompt}"),
-    ]
-    reason = ""
-    for attempt in range(2):
-        try:
-            result = await complete_structured(
-                model.provider, model=model.model, messages=messages, schema=ModelReport,
-                capabilities=model.capabilities, max_output_tokens=model.max_output_tokens,
-            )  # fmt: skip
-        except ProviderError as exc:
-            if exc.retryable:
-                raise  # rate limit or outage: park the job, retry later
-            reason = f"model unavailable ({exc})"
-            break
-        except StructuredOutputError as exc:
-            reason = f"model gave no valid report ({exc})"
-            break
-        usage = usage + result.usage
-        checks = check_report(result.value, bundle, facts.class_prior)
-        if not checks.errors:
-            final = _from_model(facts, bundle, candidates, result.value,
-                                warnings=warnings + checks.warnings, model=model.model)  # fmt: skip
-            return Outcome(bundle, final, usage)
-        reason = "model report failed checks: " + "; ".join(checks.errors)
-        if attempt == 0:
-            messages += [
-                ChatMessage(role=Role.ASSISTANT, content=result.value.model_dump_json()),
-                ChatMessage(role=Role.USER, content=f"Your report failed these checks: "
-                            f"{'; '.join(checks.errors)}. Return a corrected report."),
-            ]  # fmt: skip
-    warnings.append(f"{reason}; showing the deterministic report instead")
-    return Outcome(bundle, _deterministic(facts, bundle, candidates, warnings), usage)
-
-
-def _localize(facts: IncidentFacts, codeintel: CodeIntel | None) -> Localization | None:
+def localize(facts: IncidentFacts, codeintel: CodeIntel | None) -> Localization | None:
     release = facts.suspected_release
     if codeintel is None or release is None or not release.git_sha or not facts.frames:
         return None
@@ -340,8 +281,12 @@ def _evidence_index(bundle: EvidenceBundle) -> tuple[tuple[str, str, str], ...]:
     return tuple((i.id, i.kind, i.title) for i in bundle.items)
 
 
-def _deterministic(facts: IncidentFacts, bundle: EvidenceBundle, candidates: Sequence[Candidate],
-                   warnings: Sequence[str]) -> FinalReport:  # fmt: skip
+def deterministic_report(
+    facts: IncidentFacts,
+    bundle: EvidenceBundle,
+    candidates: Sequence[Candidate],
+    warnings: Sequence[str],
+) -> FinalReport:
     cls = facts.class_prior
     remediation = REMEDIATION_FOR[cls]
     code = cls in CODE_CLASSES and facts.code_patch_candidate
@@ -373,9 +318,15 @@ def _deterministic(facts: IncidentFacts, bundle: EvidenceBundle, candidates: Seq
     )  # fmt: skip
 
 
-def _from_model(facts: IncidentFacts, bundle: EvidenceBundle, candidates: Sequence[Candidate],
-                report: ModelReport, *, warnings: Sequence[str],
-                model: str) -> FinalReport:  # fmt: skip
+def model_final_report(
+    facts: IncidentFacts,
+    bundle: EvidenceBundle,
+    candidates: Sequence[Candidate],
+    report: ModelReport,
+    *,
+    warnings: Sequence[str],
+    model: str,
+) -> FinalReport:
     chosen = next((h for h in report.hypotheses if h.key == report.conclusion_key), None)
     cls = chosen.incident_class if chosen else IncidentClass.UNKNOWN
     remediation = chosen.remediation if chosen else RemediationCategory.HUMAN_INVESTIGATION

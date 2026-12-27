@@ -5,6 +5,20 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 ## [0.2.0] - unreleased
 
 ### Added
+- **LangGraph investigation graph** (ADR-025): gather → hypothesize ⇄ check → conclude → reproduce ⇄ → suggest fix ⇄ → verify ⇄ → report.
+  - Bounded loops; deterministic checks gate every model output.
+  - LangSmith tracing is forced off, so evidence and code never leave through it.
+- **Sandbox reproduction and fix verification** (`sandbox:` in `sentinel.yaml`, opt-in):
+  - The AI writes a failing test, which runs in a hardened container (no network, no capabilities, resource limits, timeout) at the deployed revision. It must fail with the same exception in the same function.
+  - The AI then proposes exact edits within the scope policy. A fix counts as verified only when the test passes, together with the regression suite if configured.
+  - Python and Node.js defaults. Runs on this host's Docker (`deploy init --sandbox`) or a separate Docker host, with gVisor supported.
+- **Suggested fixes in every code-defect report:** a diff with a clear verified, unverified or failed label. Sentinel never applies changes itself.
+- **Email reports over SMTP:** STARTTLS, SSL or plain, with login. An incident notice, then the full report (root cause, evidence, code, reproduction, fix) as HTML and plain text.
+- **`sentinelai ship FILE --follow`:** sends plain-text or JSON log files. Multi-line Python, Java, Node.js and Go stack traces are grouped into one record. Handles rotation, retries and idempotent batches.
+- **No clone needed:**
+  - `sentinelai deploy init` writes `sentinel-deploy/` (compose.yaml, .env with secrets, .gitignore).
+  - `sentinelai up`, `status`, `down` and `backup` manage the stack.
+  - Operator commands (`report`, `incidents ...`) run inside the deployment automatically when no database URL is set.
 - **Getting started in four steps:**
   - `sentinelai init` writes a commented `sentinel.yaml` for any project (detects language, code folders and git remote; never copies credentials).
   - `sentinelai deploy init` writes `deploy/.env` with fresh secrets.
