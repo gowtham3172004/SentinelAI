@@ -7,7 +7,7 @@ Thank you for helping. Sentinel AI is a reliability tool, so correctness, eviden
 Requirements: Python 3.12, [uv](https://docs.astral.sh/uv/) and, for database tests, Docker.
 
 ```sh
-uv sync
+uv sync --locked
 cp .env.example .env                                   # set SENTINELAI_DEV_DB_PASSWORD
 docker compose --profile core up -d --wait             # PostgreSQL 16 + pgvector
 uv run pytest                                          # unit, integration, database, demo
@@ -19,7 +19,7 @@ uv run pytest                                          # unit, integration, data
 uv run ruff format . && uv run ruff check .
 uv run mypy                       # strict
 uv run lint-imports               # layering: cli > apps > config > adapters > services > domain
-uv run pytest --cov               # CI fails below 85% coverage or on any skipped test
+uv run pytest -m "not live and not gvisor" --cov --cov-fail-under=85  # CI coverage selection
 ```
 
 - **One reviewable change per PR.** Fill in the template, including the acceptance-test IDs (`docs/design/11-definition-of-done.md`) your change covers.
@@ -39,7 +39,7 @@ uv run pytest --cov               # CI fails below 85% coverage or on any skippe
 
 ## Releases
 
-Maintainers bump `version` in `pyproject.toml` and `src/sentinelai/__init__.py`, update `CHANGELOG.md`, merge to `main`, then push a tag `vX.Y.Z`. The release workflow verifies the tag, runs the tests, publishes the multi-arch image to GHCR and creates the GitHub Release.
+Maintainers bump `version` in `pyproject.toml` and `src/sentinelai/__init__.py`, update `CHANGELOG.md` and `docs/releases/X.Y.Z.md`, verify the [release checklist](docs/release-checklist.md), merge to `main`, then push a tag `vX.Y.Z`. The release workflow verifies the tag, runs the tests, publishes the multi-arch image to GHCR and creates the GitHub Release.
 
 GitHub creates a new container package as private. After the first release, open the package settings (Packages → sentinelai → Package settings) and set its visibility to public, so `docker pull` works without logging in.
 

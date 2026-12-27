@@ -1,7 +1,7 @@
 [project]
 name = "sentinelai"
 version = "0.2.0"
-description = "Evidence-driven production reliability engineer: detects, investigates, reproduces and prepares human-approved fixes."
+description = "Self-hosted log monitoring, incident investigation and evidence-backed reports with optional sandbox verification."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
@@ -30,6 +30,11 @@ dependencies = [
     "typer>=0.12",
     "uvicorn>=0.30",
 ]
+
+[project.urls]
+Repository = "https://github.com/gowtham3172004/SentinelAI"
+Documentation = "https://github.com/gowtham3172004/SentinelAI/tree/main/docs"
+Changelog = "https://github.com/gowtham3172004/SentinelAI/blob/main/CHANGELOG.md"
 
 [project.scripts]
 sentinelai = "sentinelai.cli.main:run"

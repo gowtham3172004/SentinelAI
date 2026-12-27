@@ -2,7 +2,7 @@
 
 All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/) (pre-1.0: minor versions may change behaviour).
 
-## [0.2.0] - unreleased
+## [0.2.0](docs/releases/0.2.0.md) - 2026-12-27
 
 ### Added
 - **System prediction battery** (03 §6.4; battery v2, ADR-0026): eight deterministic predicates (release correlation, suspect range, config precedence, connection errors in library code, dependency changes, latency shift, ...) are evaluated per incident.

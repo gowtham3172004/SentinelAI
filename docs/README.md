@@ -1,5 +1,9 @@
 # Sentinel AI documentation
 
+## Running 0.2.0
+
+Start with the [installation guide](../README.md#get-started), [ingestion and CLI examples](guides/connecting-your-project.md), [deployment settings and troubleshooting](guides/deploying.md) and [sandbox controls](guides/sandbox.md). Run `sentinelai --help` and `sentinelai COMMAND --help` for the installed options. The designs below include future work. Check [release notes](releases/0.2.0.md) for shipped scope.
+
 ## Baseline (frozen)
 - [baseline/D1-project-document.md](baseline/D1-project-document.md) (**D1**): vision, goals, capabilities, scope.
 - [baseline/D2-technical-design.md](baseline/D2-technical-design.md) (**D2**): build specification.

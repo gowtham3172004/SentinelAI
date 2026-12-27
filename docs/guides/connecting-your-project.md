@@ -12,10 +12,10 @@ No changes to your code or to Sentinel are needed.
 What you get:
 - Incidents detected from your logs.
 - Each one correlated with deploys and config changes and classified (release regression, code defect, configuration, infrastructure, external dependency, performance), with reasons.
-- The code most likely responsible.
-- A report and a notification.
+- Ranked code locations when Sentinel can identify a suspect deployment and read its Git revision.
+- A report and, if configured, a notification.
 
-Sentinel never changes your code or your systems.
+Sentinel leaves your application checkout unchanged. Optional sandbox execution runs project code on the configured Docker host.
 
 ## 1. Run Sentinel
 
@@ -27,7 +27,7 @@ sentinelai deploy init       # writes sentinel-deploy/ (compose.yaml, .env with 
 sentinelai up                # starts PostgreSQL, the ingest API, the detector and the worker
 ```
 
-The bundle creates one unprivileged database login per service: `sentinel_telemetry` for ingest and detection, `sentinel_worker` for investigations. Each service also switches to its group role in every transaction.
+The bundle creates two unprivileged database logins. Ingest and detection use `sentinel_telemetry`. Investigations use `sentinel_worker`. Each service switches to its group role in every transaction.
 
 The repository's root `docker-compose.yml` is for development only. Its services connect as the database administrator and switch roles per transaction. Use the generated deployment bundle with dedicated logins on a server.
 

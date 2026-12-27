@@ -22,6 +22,11 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release commit belongs to main
+        run: git merge-base --is-ancestor HEAD origin/main
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --locked
       - name: Tag must match the package version
@@ -35,7 +40,12 @@ jobs:
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
       - run: uv run pytest -m "not db and not live" -q
-      - run: uv build
+      - run: |
+          test -s "docs/releases/${{ steps.version.outputs.version }}.md"
+          uv build
+          uv venv --python 3.12 /tmp/release-check
+          uv pip install --python /tmp/release-check/bin/python dist/*.whl
+          test "$(/tmp/release-check/bin/sentinelai version)" = "${{ steps.version.outputs.version }}"
       - uses: actions/upload-artifact@v4
         with:
           name: dist
@@ -79,7 +89,7 @@ jobs:
       - name: Smoke-test the published image
         run: |
           image="ghcr.io/${{ github.repository_owner }}/sentinelai:${{ needs.verify.outputs.version }}"
-          docker run --rm "$image" version
+          test "$(docker run --rm "$image" version)" = "${{ needs.verify.outputs.version }}"
           docker run --rm "$image" providers list --json > /dev/null
 
   release:
@@ -97,4 +107,4 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Sentinel AI $GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Sentinel AI $GITHUB_REF_NAME" --notes-file "docs/releases/${{ needs.verify.outputs.version }}.md" --verify-tag

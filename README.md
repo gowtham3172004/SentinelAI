@@ -3,11 +3,11 @@
 [![ci](https://github.com/gowtham3172004/SentinelAI/actions/workflows/ci.yml/badge.svg)](https://github.com/gowtham3172004/SentinelAI/actions/workflows/ci.yml)
 [![licence](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
 
-**Sentinel AI watches your project's logs and code. When something breaks, it investigates, finds the relevant code, explains the root cause with evidence, and suggests a fix. Optionally, it verifies the fix in a sandbox first.**
+**Sentinel AI watches your project's logs and code. When something breaks, it investigates, finds the relevant code, reports likely causes with evidence and can suggest a fix. Optionally, it verifies the fix in a sandbox first.**
 
 Reports arrive by **email**, Slack, Discord or webhook, and in the CLI.
 
-> **0.2.0 preview.** Install from source while [PR #9](https://github.com/gowtham3172004/SentinelAI/pull/9) is under review. The [24-scenario benchmark](benchmarks/README.md) covers small test projects. Read the [limitations](#limitations) before using Sentinel with production logs.
+> **[0.2.0 release notes](docs/releases/0.2.0.md).** The [24-scenario benchmark](benchmarks/README.md) covers small test projects. Read the [limitations](#limitations) before using Sentinel with production logs.
 
 | | Supported |
 |---|---|
@@ -28,13 +28,15 @@ deploys┘                         └─► relevant code ───────
 You need Git, Python 3.12, [uv](https://docs.astral.sh/uv/) and Docker with Compose. Run these commands from a directory outside the project you want to monitor. The CLI and service image use the same checkout.
 
 ```sh
-git clone --depth 1 --branch m6/validation-benchmark https://github.com/gowtham3172004/SentinelAI.git
+git clone --depth 1 --branch main https://github.com/gowtham3172004/SentinelAI.git
 uv tool install --python 3.12 ./SentinelAI
 docker build -t ghcr.io/gowtham3172004/sentinelai:0.2.0 ./SentinelAI
 sentinelai version
 ```
 
-After PR #9 merges, use `--branch main`. For a new deployment, change to your application's directory and replace the example log path with your own.
+To pin the published version, substitute `--branch v0.2.0` for `--branch main`. If the CLI is outside your PATH, run `uv tool update-shell` and reopen the terminal. [Existing deployment upgrade](docs/guides/deploying.md#upgrade-to-020).
+
+For a new deployment, change to your application's directory and replace the example log path with your own.
 
 ```sh
 sentinelai init                 # writes sentinel.yaml
@@ -100,7 +102,7 @@ It runs as a LangGraph graph ([ADR-025](docs/adr/0025-langgraph-orchestration.md
 
 Configuration and infrastructure failures (a bad config change, a database outage) get the operational fix, never a code patch. **Sentinel never changes your code or your systems**: every fix is a suggestion for you to review and apply.
 
-Every investigation keeps a transcript. `sentinelai replay INC-1000` re-runs it exactly, with no model or Docker, and confirms the report is identical. An interrupted run (a rate limit, an outage) resumes without repeating its model calls.
+New investigations record a transcript. Older reports created before transcript support remain readable. `sentinelai replay INC-1000` re-runs it exactly, with no model or Docker, and confirms the report is identical. An interrupted run (a rate limit, an outage) resumes without repeating its model calls.
 
 ## Benchmark
 
