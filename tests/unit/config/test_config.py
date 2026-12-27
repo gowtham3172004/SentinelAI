@@ -132,3 +132,16 @@ def test_context_dispatches_on_adapter_kind(isolated_config: Path) -> None:
     assert isinstance(ctx.provider("openai"), OpenAICompatibleProvider)
     assert isinstance(ctx.provider("ollama"), OpenAICompatibleProvider)
     assert ctx.secrets.get("ANTHROPIC_API_KEY") == SecretStr("k-ant")
+
+
+def test_empty_environment_variables_mean_not_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Compose passes optional settings as empty strings; they must not count as values."""
+    for name in ("SENTINELAI_WEBHOOK_URL", "SENTINELAI_LLM_PROVIDER", "SENTINELAI_LLM_MODEL",
+                 "SENTINELAI_GIT_TOKEN", "SENTINELAI_WEBHOOK_SECRET"):  # fmt: skip
+        monkeypatch.setenv(name, "")
+    settings = Settings()
+    assert settings.webhook_url is None
+    assert settings.llm_provider is None
+    assert settings.llm_model is None
+    assert settings.git_token is None
+    assert settings.webhook_secret is None

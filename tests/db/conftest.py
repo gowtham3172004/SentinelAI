@@ -41,7 +41,8 @@ def _admin_base_url() -> str | None:
     password = values.get("SENTINELAI_DEV_DB_PASSWORD")
     if not password:
         return None
-    port = values.get("SENTINELAI_DEV_DB_PORT", "55432")
+    # The environment wins over .env, as with docker compose (e.g. when Windows reserves a port).
+    port = os.environ.get("SENTINELAI_DEV_DB_PORT") or values.get("SENTINELAI_DEV_DB_PORT", "15432")
     return f"postgresql://postgres:{password}@127.0.0.1:{port}/postgres"
 
 
@@ -206,6 +207,11 @@ def seed_tenant(conn: psycopg.Connection, slug: str | None = None) -> SeededTena
         "INSERT INTO incident_fingerprints (tenant_id, incident_id, fingerprint, first_seen, "
         "last_seen) VALUES (%s, %s, 'fp', now(), now())",
         (tenant, incident),
+    )
+    conn.execute(
+        "INSERT INTO investigations (tenant_id, incident_id, mode, bundle, bundle_sha256) "
+        "VALUES (%s, %s, 'deterministic', '{}', %s)",
+        (tenant, incident, "0" * 64),
     )
     return SeededTenant(tenant, repo, service, revision, release, source, incident)
 

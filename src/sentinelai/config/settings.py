@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 import platformdirs
 from pydantic import Field, SecretStr
@@ -25,7 +26,10 @@ def default_config_dir() -> Path:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="SENTINELAI_", extra="ignore")
+    # Empty variables mean "not set" (compose passes optional settings as empty strings).
+    model_config = SettingsConfigDict(
+        env_prefix="SENTINELAI_", extra="ignore", env_ignore_empty=True
+    )
 
     config_dir: Path = Field(default_factory=default_config_dir)
     data_dir: Path = Field(default_factory=default_data_dir)
@@ -38,6 +42,20 @@ class Settings(BaseSettings):
     ingest_token: SecretStr | None = None  # bearer token for the HTTP ingest endpoints
     release_webhook_secret: SecretStr | None = None  # HMAC secret for release events
     http_timeout_s: float = Field(default=60.0, gt=0, le=600)
+
+    # Investigation model. Unset: reports are deterministic and no data leaves the deployment.
+    llm_provider: str | None = None  # e.g. anthropic, openai, gemini, groq, ollama
+    llm_model: str | None = None  # e.g. claude-sonnet-5-5
+    llm_max_prompt_chars: int = Field(default=24_000, ge=2_000, le=400_000)
+    llm_max_output_tokens: int = Field(default=4096, ge=512, le=64_000)
+
+    # One outgoing webhook (Slack, Discord or generic JSON) for incidents and reports.
+    webhook_url: SecretStr | None = None
+    webhook_secret: SecretStr | None = None  # HMAC-signs generic webhooks
+    webhook_format: Literal["auto", "slack", "discord", "generic"] = "auto"
+
+    # Token for cloning a private https repository (sent as a header, never in a URL or argv).
+    git_token: SecretStr | None = None
 
     @property
     def resolved_secrets_file(self) -> Path:

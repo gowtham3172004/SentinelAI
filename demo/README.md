@@ -81,15 +81,27 @@ Expected traffic summaries (seed 7, 60 requests):
 | S22 | 201 | 201 | **504** | 200 |
 | S33 | **503** | **503** | skipped (no orders) | **503** |
 
-**Watch Sentinel find the code.** Start Sentinel's own services as well (`docker compose --profile core --profile sentinel --profile sentinel-demo up -d --build`). After `inject S01` and some traffic, an incident opens within about 30 s. Then run:
+**Watch Sentinel detect, investigate and report.** Start Sentinel's own services as well:
 
 ```sh
-uv run sentinelai incidents list
-uv run sentinelai code mirror .demo/shop-repo --name shop-api     # once; again after each inject
-uv run sentinelai incidents localize INC-1000                      # use the id from `list`
+docker compose --profile core --profile sentinel --profile sentinel-demo up -d --build
 ```
 
-Expected result: `normalize_customer_note` in `shop/orders/normalize.py` ranks first. The suspect range contains the single v1.1.0 commit; that function changed in it, and the failing line blames to it. The end-to-end test `tests/db/test_e2e_localization.py` checks this against the scenario's ground truth.
+After `inject S01` and some traffic, an incident opens within about 30 s. The worker then investigates it on its own:
+
+```sh
+docker compose exec sentinel-worker sentinelai incidents list
+docker compose exec sentinel-worker sentinelai report INC-1000          # use the id from `list`
+docker compose exec sentinel-worker sentinelai incidents localize INC-1000
+```
+
+Expected result: the report classifies a release regression, recommends rolling back v1.1.0, and ranks `normalize_customer_note` in `shop/orders/normalize.py` first. The function changed in the release's only commit, and the failing line blames to that commit.
+
+With S33 (database outage), the report says infrastructure and recommends no code change.
+
+For AI-written reports, set `SENTINELAI_LLM_PROVIDER`, `SENTINELAI_LLM_MODEL` and the provider's key in `.env`. For Slack or Discord messages, set `SENTINELAI_WEBHOOK_URL`.
+
+The tests `tests/db/test_e2e_localization.py` and `tests/db/test_e2e_investigation.py` check these results against each scenario's ground truth.
 
 **Reset** returns the repo to `v1.0.0` (removing later tags), restores the baseline config, recreates the containers (the database is tmpfs, so data is clean) and records a rollback or config-revert event. It does nothing if already at baseline.
 

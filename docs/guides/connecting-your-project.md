@@ -1,42 +1,41 @@
 # Connecting your project to Sentinel AI
 
-This guide connects any service (small app or large production system, any language) to Sentinel's telemetry ingestion and incident detection. You need three things: structured logs, release/config events, and one `sentinel.yaml` describing your project. No code changes to Sentinel are needed.
+This guide connects any service, from a small app to a large production system in any language, to Sentinel. You need three things:
+- One `sentinel.yaml` describing your project (`sentinelai init` writes it).
+- Structured logs.
+- Deploy and config events from CI.
 
-> **What Sentinel does at this stage:**
-> - Ingests your logs.
-> - Fingerprints errors.
-> - Detects incidents with deterministic rules.
-> - Correlates them with deploys and config changes.
-> - Classifies them as a release regression, latent code defect, configuration, infrastructure, external dependency or performance problem, and records the reasons.
->
-> Investigation and fixes are later milestones. No data is sent to any model provider at this stage.
+No changes to your code or to Sentinel are needed.
+
+What you get:
+- Incidents detected from your logs.
+- Each one correlated with deploys and config changes and classified (release regression, code defect, configuration, infrastructure, external dependency, performance), with reasons.
+- The code most likely responsible.
+- A report and a notification.
+
+Sentinel never changes your code or your systems.
 
 ## 1. Run Sentinel
 
+Production (any Docker host): follow [deploying.md](deploying.md). In short:
+
+```sh
+sentinelai deploy init --target-config /path/to/sentinel.yaml
+docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --wait
+```
+
+The production bundle creates one unprivileged database login per service (`sentinel_telemetry` for ingest and detection, `sentinel_worker` for investigations), and each service also switches to its group role in every transaction.
+
+Local evaluation from a clone of this repository:
+
 ```sh
 cp .env.example .env    # set SENTINELAI_DEV_DB_PASSWORD, SENTINELAI_INGEST_TOKEN, SENTINELAI_RELEASE_WEBHOOK_SECRET
-docker compose --profile core --profile sentinel up -d --build
+SENTINELAI_TARGET_CONFIG=/path/to/sentinel.yaml docker compose --profile core --profile sentinel up -d --build
 ```
-
-This starts:
-- PostgreSQL (with pgvector).
-- A one-shot migration.
-- `sentinel-ingest`, the HTTP API on `127.0.0.1:8090`.
-- `sentinel-detect`, which evaluates the rules every 10 s.
-
-Point `SENTINELAI_TARGET_CONFIG` at your project's `sentinel.yaml`; it defaults to the demo's.
-
-**Production database roles.** Create one login per service that inherits its group role, and give each service its own URL:
-
-```sql
-CREATE ROLE sentinel_telemetry LOGIN PASSWORD '...' IN ROLE r_telemetry;
-```
-
-The services also drop to `r_telemetry` in every transaction, so even an administrator URL is restricted at transaction level.
 
 ## 2. Describe your project: `sentinel.yaml`
 
-Put this file in your repository (Appendix C.1 of the design has the full schema):
+Run `sentinelai init` in your project's folder. It detects the language, your code folders and the git remote, and writes a commented `sentinel.yaml` to check and commit. A fuller example (Appendix C.1 of the design has the full schema):
 
 ```yaml
 version: 1
@@ -119,7 +118,28 @@ The file cursor is stored with each batch, so restarts resume exactly where they
 
 ## 4. Send release and config events from CI/CD
 
-These events let Sentinel tell "broke after a deploy" from "broke after a config change" from "nothing changed". Send one per deploy, rollback and config change. Send config **key names** only, never values.
+These events let Sentinel tell "broke after a deploy" from "broke after a config change" from "nothing changed". Send one for every deploy, rollback and config change. The `git_sha` lets Sentinel point at the exact code that shipped.
+
+**The simple way:** run one command in CI after each deploy. It reads the service from `sentinel.yaml`, the commit from `GITHUB_SHA`, `CI_COMMIT_SHA` or `git`, and signs the request:
+
+```sh
+export SENTINELAI_URL=https://sentinel.example.com          # CI secret or variable
+export SENTINELAI_RELEASE_WEBHOOK_SECRET=...                 # CI secret
+sentinelai send-deploy --version "$VERSION"
+sentinelai send-deploy --version "$VERSION" --kind config_change --changed-key PAYMENT_TIMEOUT_S
+```
+
+GitHub Actions example:
+
+```yaml
+- name: Tell Sentinel about the deploy
+  run: uvx --from git+https://github.com/gowtham3172004/SentinelAI sentinelai send-deploy --version "${{ github.ref_name }}"
+  env:
+    SENTINELAI_URL: ${{ vars.SENTINELAI_URL }}
+    SENTINELAI_RELEASE_WEBHOOK_SECRET: ${{ secrets.SENTINELAI_RELEASE_WEBHOOK_SECRET }}
+```
+
+**Without the CLI** (any CI system with `curl` and `openssl`):
 
 ```sh
 BODY='{"kind":"deploy","service":"checkout-api","environment":"production","version":"v2.4.1",
@@ -127,12 +147,10 @@ BODY='{"kind":"deploy","service":"checkout-api","environment":"production","vers
        "occurred_at":"'"$(date -u +%FT%TZ)"'","idempotency_key":"'"$CI_PIPELINE_ID"'"}'
 TS=$(date +%s)
 SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "$SENTINELAI_RELEASE_WEBHOOK_SECRET" -hex | sed 's/^.* //')
-curl -fsS http://sentinel-host:8090/v1/events/releases \
-  -H "X-Sentinel-Timestamp: $TS" -H "X-Sentinel-Signature: sha256=$SIG" \
-  -H 'Content-Type: application/json' --data "$BODY"
+curl -fsS https://sentinel.example.com/v1/events/releases   -H "X-Sentinel-Timestamp: $TS" -H "X-Sentinel-Signature: sha256=$SIG"   -H 'Content-Type: application/json' --data "$BODY"
 ```
 
-- For a configuration change: `"kind":"config_change","changed_keys":["PAYMENT_TIMEOUT_S"]`.
+- Send config **key names** only, never values.
 - Signatures older than 5 minutes are rejected.
 - Repeating an `idempotency_key` is a no-op.
 - Alternatively, append the same JSON lines to a file and run `sentinelai ingest events FILE --follow`.
@@ -201,6 +219,23 @@ The `code` commands answer exact questions at a pinned revision:
 | `archive --rev R --out FILE` | Give me the exact source tree, with its SHA-256. |
 
 Every command accepts `--json`, and outputs are capped at 200 lines or 16 KB with a `truncated` flag. Search, blame, logs and diffs work for any language. Symbol lookup and function matching are Python-first; for other languages, frames are matched by file and line.
+
+### Reports and notifications
+
+Every new incident is investigated automatically by the `worker` service. The investigation:
+1. Freezes an **evidence bundle**: incident summary, signals, stack traces, timeline, the suspected release, ranked code locations, code excerpts and the release's commits. The bundle is hashed, and stored so it cannot be changed.
+2. Writes a **report**:
+   - **Without a model:** deterministic. Classification with reasons, ranked code and a recommended next step; nothing leaves your deployment.
+   - **With a model** (`SENTINELAI_LLM_PROVIDER`, `SENTINELAI_LLM_MODEL`): the model must give two or more competing hypotheses, at least one of them a non-code alternative, each citing bundle evidence (`E-3`).
+     - Reports that cite evidence that doesn't exist, or that recommend a code patch for a non-code cause, get one correction. If they still fail, they are replaced by the deterministic report.
+     - Rate limits and provider outages retry the job later instead of producing a weaker report.
+3. Moves the incident to `awaiting_human` and sends a notification to `SENTINELAI_WEBHOOK_URL`: Slack (`hooks.slack.com`), Discord, or HMAC-signed JSON for anything else. `sentinelai notify-test` checks the setup.
+
+```sh
+sentinelai report INC-1000              # the latest report (Markdown in the terminal)
+sentinelai report INC-1000 --json       # for tools
+sentinelai investigate INC-1000         # investigate again now
+```
 
 ## 6. Operating at scale
 
