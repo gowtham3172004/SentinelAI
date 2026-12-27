@@ -81,6 +81,16 @@ Expected traffic summaries (seed 7, 60 requests):
 | S22 | 201 | 201 | **504** | 200 |
 | S33 | **503** | **503** | skipped (no orders) | **503** |
 
+**Watch Sentinel find the code.** Start Sentinel's own services as well (`docker compose --profile core --profile sentinel --profile sentinel-demo up -d --build`). After `inject S01` and some traffic, an incident opens within about 30 s. Then run:
+
+```sh
+uv run sentinelai incidents list
+uv run sentinelai code mirror .demo/shop-repo --name shop-api     # once; again after each inject
+uv run sentinelai incidents localize INC-1000                      # use the id from `list`
+```
+
+Expected result: `normalize_customer_note` in `shop/orders/normalize.py` ranks first. The suspect range contains the single v1.1.0 commit; that function changed in it, and the failing line blames to it. The end-to-end test `tests/db/test_e2e_localization.py` checks this against the scenario's ground truth.
+
 **Reset** returns the repo to `v1.0.0` (removing later tags), restores the baseline config, recreates the containers (the database is tmpfs, so data is clean) and records a rollback or config-revert event. It does nothing if already at baseline.
 
 ## Tests

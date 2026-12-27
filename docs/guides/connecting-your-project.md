@@ -155,6 +155,53 @@ sentinelai detect run --at 2026-11-04T18:00:00Z --once   # replay detection at a
 | `performance` | Latency rose without errors | Depends |
 | `unknown` | No rule matched | No: needs a human |
 
+### Find the code behind an incident
+
+Sentinel ranks the code locations most likely responsible, with no model involved. It needs:
+- **Release events with `git_sha`** (section 4). Each deploy then pins an exact revision.
+- **A read-only mirror of your repository.**
+
+```sh
+sentinelai code mirror https://github.com/acme/checkout.git --name checkout-api   # or a local path
+sentinelai incidents localize INC-1000 --repo checkout-api
+```
+
+`localize` takes the real stack frames of the incident's errors and maps each one onto the deployed revision. For each frame it:
+- Checks that the line still sits in the function the frame names; if not, it records a `revision_mismatch`.
+- Blames the line.
+- Checks whether the line's commit lies in the **suspect range**: the commits after the previous release, up to and including the deployed one.
+
+Candidates are scored as follows; every score is shown, so you can see why a location ranks where it does:
+
+| Signal | Score |
+|---|---|
+| Innermost frame in your code | +3 |
+| File changed in the suspect range | +3 |
+| Function changed in the suspect range | +2 |
+| Share of the incident's errors passing through the frame | 0 to +2 |
+| Error first seen within 30 minutes after the release | +2 |
+| Frame only in library code | −3 |
+| Frame does not match the deployed revision | −2 |
+
+The mirror is read through git objects only. Sentinel never checks out a working tree or runs repository code, and it refuses a mirror whose git config sets filters, hooks or textconv commands.
+
+To refresh the mirror, run the same `code mirror` command again; running it from CI after each deploy is a good habit. For private repositories, the clone uses your usual git credentials (SSH agent or credential helper). Reads afterwards never use credentials.
+
+The `code` commands answer exact questions at a pinned revision:
+
+| Command | Answers |
+|---|---|
+| `search PATTERN --rev R` | Where does this text occur? (Perl-style regex: `\w`, `\d`, `\b` work on every OS) |
+| `symbol NAME --rev R` | Where is this defined? (Python) |
+| `function QUALNAME --rev R` | Show this function. (Python) |
+| `show PATH --rev R` | Show these lines. |
+| `blame PATH --rev R --start N --end M` | Which commit wrote these lines? |
+| `log --from A --to B` | What changed between two releases? |
+| `diff A B` | Show the changes. |
+| `archive --rev R --out FILE` | Give me the exact source tree, with its SHA-256. |
+
+Every command accepts `--json`, and outputs are capped at 200 lines or 16 KB with a `truncated` flag. Search, blame, logs and diffs work for any language. Symbol lookup and function matching are Python-first; for other languages, frames are matched by file and line.
+
 ## 6. Operating at scale
 
 - **Storage scales with problems, not traffic.** Every record updates the 10 s aggregates, but raw rows are kept only for warnings, errors, 5xx responses and a deterministic sample. Run `SELECT retention_purge(now() - interval '7 days')` as `r_maint` daily.

@@ -19,12 +19,16 @@ from pydantic import SecretStr, ValidationError
 from rich.console import Console
 from rich.table import Table
 
+from sentinelai.adapters.db.incident_code import load_incident_code
 from sentinelai.adapters.db.session import connect, tenant_transaction
 from sentinelai.adapters.db.telemetry_store import PgTelemetryStore, resolve_tenant
 from sentinelai.adapters.redaction import redact
 from sentinelai.apps.tail import read_new_lines
+from sentinelai.cli.code import open_mirror
 from sentinelai.config.settings import Settings
 from sentinelai.config.target import TargetConfig, load_target_config
+from sentinelai.domain.codeintel import CodeIntelError
+from sentinelai.services.codeintel import CodeIntel
 from sentinelai.services.incidents import IncidentManager
 from sentinelai.services.ingest import IngestPipeline, IngestPolicy
 
@@ -275,6 +279,99 @@ def incidents_show(
     for fp in detail["fingerprints"][:5]:
         frames = ", ".join(fp["top_frames"][:2])
         console.print(f"  {fp['exception_type']} x{fp['occurrences']} at {frames or '?'}")
+
+
+@incidents_app.command("localize")
+def incidents_localize(
+    incident: Annotated[str, typer.Argument(help="Public id, e.g. INC-1000.")],
+    repo: Annotated[
+        str | None, typer.Option("--repo", help="Mirror name (default: the only mirror).")
+    ] = None,
+    top: Annotated[int, typer.Option(help="Candidates to show.", min=1, max=50)] = 5,
+    json_output: JsonOption = False,
+) -> None:
+    """Rank likely code locations: frames mapped onto the deployed revision (D2 section 7.5-7.6).
+
+    Deterministic and model-free. Needs release events that carry ``git_sha``.
+    """
+    settings = _settings()
+    conn, tenant = _open(settings)
+    with conn, tenant_transaction(conn, tenant, role=ROLE):
+        context = load_incident_code(conn, incident)
+    if context is None:
+        err_console.print(f"[red]error:[/red] no incident {incident}")
+        raise typer.Exit(1)
+    if context.deployed is None or not context.deployed.git_sha:
+        err_console.print(
+            "[red]error:[/red] no deploy with a git_sha before this incident; send "
+            "release events with git_sha (docs/guides/connecting-your-project.md)"
+        )
+        raise typer.Exit(1)
+    ci = CodeIntel(open_mirror(repo))
+    notes: list[str] = []
+    try:
+        deployed = ci.resolve(context.deployed.git_sha)
+    except CodeIntelError as exc:
+        err_console.print(
+            f"[red]error:[/red] deployed revision not in the mirror ({exc}); "
+            "refresh it with `sentinelai code mirror`"
+        )
+        raise typer.Exit(1) from None
+    previous = None
+    if context.previous and context.previous.git_sha:
+        try:
+            previous = ci.resolve(context.previous.git_sha)
+        except CodeIntelError:
+            notes.append(f"previous release {context.previous.version} is not in the mirror")
+    if not context.suspected:
+        notes.append("no suspected release: using the deploy running when the incident began")
+    result = ci.localize(
+        deployed,
+        previous,
+        context.fingerprints,
+        release_at=context.deployed.occurred_at if context.suspected else None,
+    )
+    notes.extend(result.notes)
+    payload: dict[str, Any] = {
+        "incident": context.public_id, "service": context.service,
+        "deployed": {"version": context.deployed.version, "sha": deployed},
+        "previous": ({"version": context.previous.version, "sha": previous}
+                     if context.previous else None),
+        "suspect_commits": [{"sha": c.sha, "author": c.author, "subject": c.subject,
+                             "committed_at": c.committed_at} for c in result.suspect.commits],
+        "candidates": [{"rank": n, "path": c.resolved_path or c.path, "function": c.function,
+                        "qualname": c.qualname, "line": c.line, "score": c.score,
+                        "features": dict(c.features), "fingerprints": list(c.fingerprints)}
+                       for n, c in enumerate(result.candidates[:top], start=1)],
+        "frames": [{"path": m.frame.path, "function": m.frame.function, "line": m.frame.line,
+                    "resolved_path": m.resolved_path,
+                    "symbol": m.symbol.qualname if m.symbol else None,
+                    "revision_mismatch": m.revision_mismatch, "reason": m.mismatch_reason,
+                    "blame_commit": m.blame_commit, "in_suspect_range": m.in_suspect_range,
+                    "excerpt": m.excerpt.text if m.excerpt else None,
+                    "excerpt_truncated": m.excerpt.truncated if m.excerpt else False}
+                   for m in result.frames],
+        "notes": notes,
+    }  # fmt: skip
+    if json_output:
+        typer.echo(json.dumps(payload, default=str, indent=2))
+        return
+    prev = f"{context.previous.version} " if context.previous else ""
+    console.print(
+        f"[bold]{context.public_id}[/bold] {context.service}: deployed "
+        f"{context.deployed.version} ({deployed[:12]}), suspect range {prev}-> "
+        f"{context.deployed.version}: {len(result.suspect.commits)} commit(s)"
+    )
+    for commit in result.suspect.commits[:10]:
+        console.print(f"  {commit.sha[:12]} {commit.author}: {commit.subject}")
+    table = Table("#", "location", "score", "why")
+    for item in payload["candidates"]:
+        where = f"{item['path']}:{item['line'] or '?'} {item['qualname'] or item['function']}"
+        why = ", ".join(f"{k} {v:+g}" for k, v in item["features"].items())
+        table.add_row(str(item["rank"]), where, f"{item['score']:g}", why)
+    console.print(table)
+    for note in notes:
+        console.print(f"[yellow]note:[/yellow] {note}")
 
 
 # --------------------------------------------------------------------------- serve

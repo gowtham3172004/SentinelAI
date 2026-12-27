@@ -11,6 +11,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 APP_NAME = "sentinelai"
 
 
+def default_data_dir() -> Path:
+    """Per-user data directory (repository mirrors, caches)."""
+    return Path(platformdirs.user_data_dir(APP_NAME, appauthor=False))
+
+
 def default_config_dir() -> Path:
     """Per-user configuration directory.
 
@@ -23,6 +28,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SENTINELAI_", extra="ignore")
 
     config_dir: Path = Field(default_factory=default_config_dir)
+    data_dir: Path = Field(default_factory=default_data_dir)
     secrets_file: Path | None = None
     providers_file: Path | None = None
     database_url: SecretStr | None = None
@@ -40,3 +46,7 @@ class Settings(BaseSettings):
     @property
     def resolved_providers_file(self) -> Path:
         return self.providers_file or self.config_dir / "providers.yaml"
+
+    @property
+    def mirrors_dir(self) -> Path:
+        return self.data_dir / "mirrors"
