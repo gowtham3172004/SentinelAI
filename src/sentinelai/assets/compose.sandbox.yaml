@@ -1,5 +1,5 @@
 # Sandbox override: lets the worker start sandbox containers on this host's Docker daemon.
-# Written by `sentinelai deploy init --sandbox`; used by `sentinelai up` automatically.
+# Created by deploy init --sandbox or deploy enable-sandbox. Included automatically by up.
 #
 # SECURITY: access to the Docker daemon is equivalent to root on this host. Use this on a
 # dedicated machine or VM, or point SENTINELAI_SANDBOX_DOCKER_HOST at a separate Docker host

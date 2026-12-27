@@ -49,7 +49,7 @@ Open `sentinel-deploy/.env`, fill in what you want, then run `sentinelai up` aga
 | **AI root cause and suggested fix** | `SENTINELAI_LLM_PROVIDER`, `SENTINELAI_LLM_MODEL` and the provider's key |
 | **Email reports** with evidence and the fix | `SENTINELAI_SMTP_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_FROM`, `_TO` |
 | **Slack / Discord / webhook** messages | `SENTINELAI_WEBHOOK_URL` |
-| **Fix verified in a sandbox** | `sandbox: enabled: true` in `sentinel.yaml`, then `sentinelai deploy init --sandbox --force` ([guide](docs/guides/sandbox.md)) |
+| **Fix verified in a sandbox** | Set `enabled: true` under `sandbox` in `sentinel.yaml`. For an existing deployment on a trusted local Docker host, run `sentinelai deploy enable-sandbox`, then `sentinelai up`. [Sandbox guide](docs/guides/sandbox.md) |
 
 `sentinelai notify-test` checks your email and webhook settings.
 

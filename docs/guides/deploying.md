@@ -159,7 +159,7 @@ SENTINELAI_SMTP_TO=oncall@example.com, lead@example.com
 
 Each new incident sends a short notice. When the investigation finishes, a full report follows: summary, root cause, relevant code, hypotheses with evidence, reproduction and the suggested fix with its verification status. Every mail has HTML and plain-text parts.
 
-**Sandbox.** To reproduce failures and verify fixes before you see them, read [sandbox.md](sandbox.md).
+**Sandbox.** For local Docker on a trusted host, use `sentinelai deploy init --sandbox` only on first setup. On an existing installation use `sentinelai deploy enable-sandbox` to preserve configuration and credentials. Read [sandbox.md](sandbox.md) for the required project setting, host privileges and remote Docker option.
 
 **Notifications.** Set `SENTINELAI_WEBHOOK_URL`. Slack and Discord URLs get chat messages; any other HTTPS URL gets JSON signed with `SENTINELAI_WEBHOOK_SECRET`, if set. To check:
 

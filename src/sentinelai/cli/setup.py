@@ -237,12 +237,16 @@ def deploy_init(
     ] = False,
     force: Annotated[bool, typer.Option(help="Replace existing files (rotates secrets).")] = False,
 ) -> None:
-    """Write a ready-to-run deployment: compose.yaml and .env with fresh secrets."""
+    """Initialize a new deployment. Use deploy enable-sandbox for an existing one."""
     if not target_config.is_file():
         raise _fail(f"{target_config} not found (create it with `sentinelai init`)", 2)
     env_file = directory / ".env"
     if env_file.exists() and not force:
-        raise _fail(f"{env_file} already exists (use --force to replace it and rotate secrets)", 2)
+        raise _fail(
+            f"{env_file} already exists. To add local Docker access, use "
+            "`sentinelai deploy enable-sandbox`. Reinitializing with --force rotates secrets.",
+            2,
+        )
     directory.mkdir(parents=True, exist_ok=True)
     assets = resources.files("sentinelai.assets")
     compose = assets.joinpath("compose.yaml").read_text(encoding="utf-8")
@@ -293,6 +297,28 @@ def _run_compose(directory: Path, *args: str) -> int:
 
 
 DirOption = Annotated[Path, typer.Option("--dir", help="The deployment folder.")]
+
+
+@deploy_app.command("enable-sandbox")
+def enable_sandbox(directory: DirOption = Path(DEPLOY_DIR)) -> None:
+    """Grant an existing worker root-equivalent local Docker access without replacing .env."""
+    if not all((directory / name).is_file() for name in (".env", "compose.yaml")):
+        raise _fail(f"Expected .env and compose.yaml in {directory}. Check --dir.", 2)
+    override = directory / "compose.sandbox.yaml"
+    template = resources.files("sentinelai.assets").joinpath(override.name).read_text("utf-8")
+    # Keep explicit Compose overrides, even when .env has no DOCKER_GID entry.
+    text = template.replace("${DOCKER_GID:-0}", f"${{DOCKER_GID:-{_docker_gid()}}}")
+    try:
+        with override.open("x", encoding="utf-8") as stream:
+            stream.write(text)
+    except FileExistsError:
+        console.print(f"{override} already exists. Kept it unchanged. Review it before startup.")
+        return
+    where = "" if directory == Path(DEPLOY_DIR) else f" --dir {directory}"
+    console.print(
+        f"Created {override}. Local Docker access is root-equivalent. "
+        f"Set sandbox.enabled in sentinel.yaml and run `sentinelai up{where}`."
+    )
 
 
 def run_in_deployment() -> None:

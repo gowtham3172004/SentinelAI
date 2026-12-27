@@ -138,6 +138,52 @@ def test_deploy_init_writes_a_self_contained_deployment(tmp_path: Path) -> None:
     assert missing.exit_code == 2
 
 
+def test_enable_sandbox_preserves_existing_deployment(
+    tmp_path: Path, fake_docker: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "sentinel.yaml"
+    target.write_text("service: shop\nsandbox:\n  enabled: true\n")
+    out = tmp_path / "custom"
+    init = ["deploy", "init", "--target-config", str(target), "--dir", str(out)]
+    assert runner.invoke(app, init).exit_code == 0
+    env = out / ".env"
+    configured = env.read_text().replace("SENTINELAI_LLM_PROVIDER=", "SENTINELAI_LLM_PROVIDER=groq")
+    configured = configured.replace("GROQ_API_KEY=", "GROQ_API_KEY=provider-fixture")
+    configured = configured.replace("SMTP_PASSWORD=", "SMTP_PASSWORD=mail-fixture")
+    configured = configured.replace("WEBHOOK_URL=", "WEBHOOK_URL=https://example.invalid/hook")
+    env.write_bytes(configured.rstrip().replace("\n", "\r\n").encode())
+    compose = out / "compose.yaml"
+    compose.write_text(compose.read_text() + "\n# local customization\n")
+    before = {p: p.read_bytes() for p in (*out.iterdir(), target)}
+    monkeypatch.setattr("sentinelai.cli.setup._docker_gid", lambda: 812)
+    command = ["deploy", "enable-sandbox", "--dir", str(out)]
+    result = runner.invoke(app, command)
+    assert result.exit_code == 0, result.output
+    assert "root-equivalent" in result.output
+    assert "fixture" not in result.output
+    override = out / "compose.sandbox.yaml"
+    assert "${DOCKER_GID:-812}" in override.read_text()
+    assert "docker.sock" in override.read_text()
+    assert runner.invoke(app, ["up", "--dir", str(out)]).exit_code == 0
+    assert str(override) in json.loads(fake_docker.read_text())
+    override.write_text("# custom override\n")
+    again = runner.invoke(app, command)
+    assert again.exit_code == 0
+    assert "unchanged" in again.output
+    assert override.read_text() == "# custom override\n"
+    assert all(p.read_bytes() == content for p, content in before.items())
+
+
+@pytest.mark.parametrize("missing", [".env", "compose.yaml"])
+def test_enable_sandbox_requires_existing_deployment(tmp_path: Path, missing: str) -> None:
+    for name in (".env", "compose.yaml"):
+        if name != missing:
+            (tmp_path / name).write_text("original")
+    result = runner.invoke(app, ["deploy", "enable-sandbox", "--dir", str(tmp_path)])
+    assert result.exit_code == 2
+    assert not (tmp_path / "compose.sandbox.yaml").exists()
+
+
 def test_packaged_compose_matches_the_repository_copy() -> None:
     from importlib import resources  # noqa: PLC0415
 
