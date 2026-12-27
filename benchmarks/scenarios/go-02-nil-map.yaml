@@ -1,0 +1,107 @@
+id: GO-02
+title: Counter map no longer initialised
+language: go
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: NewTally() returns a Tally whose counts map is nil, so Add() panics on assignment.
+locations:
+  - {path: stats/tally.go, symbol: NewTally}
+  - {path: stats/tally.go, symbol: Add}
+service: stats
+source_roots: [stats/, cmd/]
+files:
+  go.mod: |
+    module example.com/shop
+
+    go 1.22
+  stats/tally.go: |
+    package stats
+
+    // Tally counts events by name.
+    type Tally struct {
+    	counts map[string]int
+    }
+
+    // NewTally returns an empty tally.
+    func NewTally() *Tally {
+    	return &Tally{counts: make(map[string]int)}
+    }
+
+    // Add records one event.
+    func (t *Tally) Add(name string) {
+    	t.counts[name]++
+    }
+
+    // Count returns how often name was added.
+    func (t *Tally) Count(name string) int {
+    	return t.counts[name]
+    }
+  cmd/traffic/main.go: |
+    package main
+
+    import (
+    	"fmt"
+    	"runtime/debug"
+    	"strings"
+    	"time"
+
+    	"example.com/shop/stats"
+    )
+
+    func handle(name string) {
+    	defer func() {
+    		if r := recover(); r != nil {
+    			fmt.Printf("%s ERROR POST /events 500\n", time.Now().UTC().Format(time.RFC3339))
+    			stack := string(debug.Stack())
+    			if i := strings.Index(stack, "\npanic("); i >= 0 {
+    				rest := stack[i+1:]
+    				for n := 0; n < 2; n++ {
+    					if j := strings.Index(rest, "\n"); j >= 0 {
+    						rest = rest[j+1:]
+    					}
+    				}
+    				stack = "goroutine 1 [running]:\n" + rest
+    			}
+    			fmt.Printf("panic: %v\n\n%s\n", r, stack)
+    		}
+    	}()
+    	stats.NewTally().Add(name)
+    	fmt.Printf("%s INFO POST /events 202\n", time.Now().UTC().Format(time.RFC3339))
+    }
+
+    func main() {
+    	for i := 0; i < 10; i++ {
+    		handle([]string{"view", "click"}[i%2])
+    	}
+    }
+fault:
+  - path: stats/tally.go
+    search: "return &Tally{counts: make(map[string]int)}"
+    replace: "return &Tally{}"
+reference_fix:
+  - path: stats/tally.go
+    search: "return &Tally{}"
+    replace: "return &Tally{counts: make(map[string]int)}"
+trigger: go run ./cmd/traffic
+sandbox:
+  image: golang:1.23
+  setup: go build ./... && go vet ./...
+  test_command: go test ./stats/
+  tests_root: stats/
+hidden_test:
+  path: stats/hidden_go02_test.go
+  command: go test ./stats/ -run Hidden
+  code: |
+    package stats
+
+    import "testing"
+
+    func TestHiddenTally(t *testing.T) {
+    	tally := NewTally()
+    	tally.Add("a")
+    	tally.Add("a")
+    	if tally.Count("a") != 2 || tally.Count("b") != 0 {
+    		t.Fatal("wrong counts")
+    	}
+    }

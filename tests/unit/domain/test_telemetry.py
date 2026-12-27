@@ -180,3 +180,22 @@ def test_normalise_access_log_and_redaction() -> None:
 def test_record_without_service_is_rejected() -> None:
     with pytest.raises(RejectedRecord):
         normalise({"msg": "x"}, mapping=FieldMapping(), defaults=SourceDefaults(), received=NOW)
+
+
+def test_go_panic_frames() -> None:
+    trace = (
+        "panic: runtime error: index out of range [3] with length 2\n\n"
+        "goroutine 1 [running]:\n"
+        "example.com/shop/orders.FirstItem(...)\n\t/work/orders/orders.go:8\n"
+        "example.com/shop/orders.(*Service).Create(0xc000010000, {0x0, 0x0})\n"
+        "\t/work/orders/service.go:21 +0x1d\n"
+        "main.main()\n\t/work/main.go:12 +0x2e\n"
+        "runtime.main()\n\t/usr/local/go/src/runtime/proc.go:272 +0x28d\n"
+    )
+    frames = parse_stack(trace, source_roots=("orders/", "main.go"), app_roots=("/work",))
+    assert [(f.path, f.function, f.line, f.in_app) for f in frames] == [
+        ("/usr/local/go/src/runtime/proc.go", "main", 272, False),
+        ("main.go", "main", 12, True),
+        ("orders/service.go", "Create", 21, True),
+        ("orders/orders.go", "FirstItem", 8, True),
+    ]

@@ -163,6 +163,7 @@ class SuggestedFix:
     detail: str = ""
     output: str = ""
     citations: tuple[str, ...] = ()
+    edits: tuple[dict[str, str], ...] = ()  # exact search/replace edits, machine-applicable
 
 
 @dataclass(frozen=True)

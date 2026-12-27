@@ -1,0 +1,77 @@
+id: TS-03
+title: Currency codes lower-cased, exchange-rate lookup misses
+language: typescript
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: convert() now looks up rates.get(currency.toLowerCase()) but the rate table is keyed by upper-case codes.
+locations:
+  - {path: src/fx.ts, symbol: convert}
+service: fx
+source_roots: [src/]
+files:
+  package.json: |
+    {"name": "fx", "version": "1.0.0", "type": "module", "private": true}
+  src/fx.ts: |
+    const rates = new Map<string, { rate: number }>([
+      ["EUR", { rate: 1 }],
+      ["USD", { rate: 1.08 }],
+      ["GBP", { rate: 0.86 }],
+    ]);
+
+    export function convert(amountEur: number, currency: string): number {
+      const entry = rates.get(currency.toUpperCase());
+      if (!entry) throw new RangeError(`unsupported currency ${currency}`);
+      return Math.round(amountEur * entry.rate * 100) / 100;
+    }
+  src/traffic.ts: |
+    import { convert } from "./fx.ts";
+
+    const requests: [number, string][] = [[10, "USD"], [5, "eur"], [20, "GBP"]];
+    for (let i = 0; i < 12; i++) {
+      try {
+        const [amount, currency] = requests[i % requests.length];
+        convert(amount, currency);
+        console.log(`${new Date().toISOString()} INFO GET /fx 200`);
+      } catch (err) {
+        console.log(`${new Date().toISOString()} ERROR GET /fx 500`);
+        console.log((err as Error).stack);
+      }
+    }
+fault:
+  - path: src/fx.ts
+    search: |2
+        const entry = rates.get(currency.toUpperCase());
+        if (!entry) throw new RangeError(`unsupported currency ${currency}`);
+        return Math.round(amountEur * entry.rate * 100) / 100;
+    replace: |2
+        const entry = rates.get(currency.toLowerCase());
+        return Math.round(amountEur * entry!.rate * 100) / 100;
+reference_fix:
+  - path: src/fx.ts
+    search: |2
+        const entry = rates.get(currency.toLowerCase());
+        return Math.round(amountEur * entry!.rate * 100) / 100;
+    replace: |2
+        const entry = rates.get(currency.toUpperCase());
+        if (!entry) throw new RangeError(`unsupported currency ${currency}`);
+        return Math.round(amountEur * entry.rate * 100) / 100;
+trigger: node src/traffic.ts
+sandbox:
+  image: node:24-slim
+  setup: "true"
+  test_command: node --test {test}
+  tests_root: tests/
+hidden_test:
+  path: tests/hidden-ts03.test.ts
+  command: node --test tests/hidden-ts03.test.ts
+  code: |
+    import { test } from "node:test";
+    import assert from "node:assert/strict";
+    import { convert } from "../src/fx.ts";
+
+    test("convert", () => {
+      assert.equal(convert(10, "USD"), 10.8);
+      assert.equal(convert(10, "usd"), 10.8);
+      assert.equal(convert(5, "EUR"), 5);
+    });

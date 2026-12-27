@@ -1,6 +1,6 @@
 # Deploying Sentinel AI
 
-This guide runs Sentinel on one Linux host with Docker Compose, using the image published on GitHub Container Registry. That covers small teams and large production estates alike. Sentinel's load is your log volume, and one host with PostgreSQL handles millions of log lines a day. To connect your services afterwards, see [connecting-your-project.md](connecting-your-project.md).
+This guide runs Sentinel on one Linux host with Docker Compose. For 0.2.0, [install the CLI and build the image from the same checkout](../../README.md#get-started) on the deployment host. Test with your expected log volume before choosing host capacity. See [connecting-your-project.md](connecting-your-project.md) for ingestion options.
 
 ## What you get
 
@@ -11,11 +11,11 @@ This guide runs Sentinel on one Linux host with Docker Compose, using the image 
 | `ingest` | HTTP API for logs (NDJSON, OTLP/HTTP JSON) and signed release events. |
 | `detect` | Evaluates detection rules every 10 s and opens or resolves incidents. |
 | `worker` | Investigates each new incident, stores the report and sends notifications. Holds the repository mirrors. |
-| `backup` | On demand. Writes a `pg_dump` to `deploy/backups/`. |
+| `backup` | On demand. Writes a `pg_dump` to `sentinel-deploy/backups/`. |
 
 **Security defaults:**
 - Services log in as dedicated, unprivileged logins: `sentinel_telemetry` (ingest, detect) and `sentinel_worker` (worker). Neither is a superuser or can bypass row-level security; each can act only as its own group role.
-- Containers run as a non-root user.
+- The Sentinel service image runs as UID 10002. Restrict access to Docker and the administrator credentials used during setup and backups.
 - The ingest port binds to `127.0.0.1` unless you change it.
 
 ## Requirements
@@ -26,13 +26,13 @@ This guide runs Sentinel on one Linux host with Docker Compose, using the image 
 
 ## 1. Configure
 
-On the server (or your laptop), with the CLI installed (`uv tool install git+https://github.com/gowtham3172004/SentinelAI`), run this in a folder that has your project's `sentinel.yaml`:
+For a new deployment, run this in the folder containing your project's `sentinel.yaml`:
 
 ```sh
 sentinelai deploy init        # writes sentinel-deploy/: compose.yaml, .env, .gitignore
 ```
 
-`.env` is private (mode 600, git-ignored) and gets a fresh random value for every secret:
+`.env` is private (mode 600, git-ignored) and gets random database passwords, an ingest token and a release signing key. Configure optional external credentials separately:
 
 | Variable | What it is |
 |---|---|
@@ -62,7 +62,7 @@ Prefer plain Docker Compose? `docker compose -f sentinel-deploy/compose.yaml --e
 ## 3. Expose ingestion safely
 
 Log shippers and CI need to reach the ingest API. Choose one:
-- **Recommended:** keep `SENTINELAI_INGEST_BIND=127.0.0.1` and put a TLS reverse proxy (Caddy, nginx, Traefik or a cloud load balancer) in front of `127.0.0.1:8090`. Every request already needs the bearer token or an HMAC signature; TLS keeps those secrets off the wire.
+- **Recommended:** keep `SENTINELAI_INGEST_BIND=127.0.0.1` and put a TLS reverse proxy (Caddy, nginx, Traefik or a cloud load balancer) in front of `127.0.0.1:8090`. Ingestion requests need the bearer token or an HMAC signature; TLS keeps those secrets off the wire.
 - **Private network only:** set `SENTINELAI_INGEST_BIND` to the host's private address (for example `10.0.0.5`) when every shipper sits inside the same VPC or VPN.
 
 Do not expose port 8090 to the internet without TLS.
@@ -86,7 +86,7 @@ sentinelai incidents list
 sentinelai report INC-1000
 ```
 
-**Back up.** Run this daily from cron, then copy `deploy/backups/` off the host:
+**Back up.** Run this daily from cron, then copy `sentinel-deploy/backups/` off the host:
 
 ```sh
 sentinelai backup
@@ -101,7 +101,7 @@ DC="docker compose -f sentinel-deploy/compose.yaml --env-file sentinel-deploy/.e
 $DC up -d --wait postgres
 $DC run --rm setup                       # creates roles, schema and the service login
 $DC exec -T postgres pg_restore -U postgres -d sentinel --clean --if-exists --single-transaction \
-    < deploy/backups/sentinel-YYYYMMDDTHHMMSSZ.dump
+    < sentinel-deploy/backups/sentinel-YYYYMMDDTHHMMSSZ.dump
 $DC up -d --wait
 ```
 
@@ -113,23 +113,35 @@ This procedure is tested end to end: back up, destroy the volume, restore, then 
 docker compose -f sentinel-deploy/compose.yaml --env-file sentinel-deploy/.env run --rm --entrypoint sh setup -c 'sentinelai audit verify'
 ```
 
-**Upgrade.** Back up first, then:
+### Upgrade to 0.2.0
+
+For an existing worker deployment with schema 0003, run these commands from the monitored project. Keep the Compose project name and volumes unchanged. Save a protected copy of `sentinel.yaml`, `sentinel-deploy/` and your database dump off-host. Never reinitialize an existing deployment with `--force`.
 
 ```sh
-git fetch --tags && git checkout vX.Y.Z      # bundle changes travel with the release
-# set SENTINELAI_VERSION=X.Y.Z in sentinel-deploy/.env
-docker compose -f sentinel-deploy/compose.yaml --env-file sentinel-deploy/.env pull
-sentinelai up
+sentinelai backup
+git clone --depth 1 --branch v0.2.0 https://github.com/gowtham3172004/SentinelAI.git ../SentinelAI-0.2.0
+uv tool install --force --python 3.12 ../SentinelAI-0.2.0
+sentinelai version
+docker build -t ghcr.io/gowtham3172004/sentinelai:0.2.0 ../SentinelAI-0.2.0
+diff -u sentinel-deploy/compose.yaml ../SentinelAI-0.2.0/src/sentinelai/assets/compose.yaml
 ```
 
-`setup` runs first and applies any new migrations; `ingest` and `detect` start only after it succeeds. Each release's notes say whether a migration is irreversible.
+The uv command replaces only the CLI. Review any differences reported by `diff` and merge required service changes manually. Preserve custom mounts and credentials. Set `SENTINELAI_VERSION=0.2.0` in `sentinel-deploy/.env`. If using a custom `SENTINELAI_IMAGE`, build with that name. Check any shell overrides before restarting.
 
-**Rotate the services' database password.** Change `SENTINELAI_TELEMETRY_DB_PASSWORD` and run `up -d --wait` again. `setup` updates the login and the services restart with the new value.
+```sh
+sentinelai up
+sentinelai status
+sentinelai incidents list
+```
+
+`setup` runs first and applies any new migrations; `ingest` and `detect` start only after it succeeds. Verify a previous report with `sentinelai report` and its incident ID. Downgrading 0004 loses transcripts and failed rows without bundles. Restore the backup with the previous image and configuration for rollback.
+
+**Rotate a service password.** Change `SENTINELAI_TELEMETRY_DB_PASSWORD` or `SENTINELAI_WORKER_DB_PASSWORD` and run `sentinelai up` again. Setup updates the login and the affected services restart with the new value.
 
 ## 5. Reports, AI and notifications
 
 The worker investigates every new incident:
-- **Without a model,** the report is deterministic and no data leaves the host.
+- **Without a model,** the report is deterministic. Configured notifications, repository fetches and dependency installs may still use the network.
 - **With a model,** Sentinel sends it the frozen evidence bundle: redacted log excerpts, stack traces, timeline, release information and code excerpts from your repository. Citations are checked before a report is accepted.
 
 Choose a provider in `sentinel-deploy/.env`, then run `sentinelai up` again:
@@ -140,9 +152,19 @@ Choose a provider in `sentinel-deploy/.env`, then run `sentinelai up` again:
 | OpenAI | `openai` | `OPENAI_API_KEY` | OpenAI-compatible |
 | Google Gemini | `gemini` | `GEMINI_API_KEY` | OpenAI-compatible endpoint |
 | Groq | `groq` | `GROQ_API_KEY` | OpenAI-compatible |
-| Ollama, LM Studio, vLLM | `ollama`, `lmstudio` | none (local) | OpenAI-compatible |
+| Ollama, LM Studio | `ollama`, `lmstudio` | none (local) | OpenAI-compatible |
 
-Before sending real data to a provider, review its data-handling terms. `SENTINELAI_LLM_MAX_PROMPT_CHARS` (default 24000) caps how much evidence is sent; lower it for free tiers with small token limits.
+Set `SENTINELAI_LLM_MODEL` to a model available on your account. Review the provider's data-handling terms before sending real data. To lower the evidence limit, add `SENTINELAI_LLM_MAX_PROMPT_CHARS` directly to the worker's Compose environment (default 24000).
+
+For local providers, `localhost` inside the worker means the worker container. Use an endpoint reachable over a private network. For example, if an Ollama service named `ollama` shares the worker network, create `sentinel-deploy/providers.yaml` with the following content.
+
+```yaml
+providers:
+  ollama:
+    base_url: http://ollama:11434/v1
+```
+
+Add `./providers.yaml:/config/providers.yaml:ro` to the worker's volumes and `SENTINELAI_PROVIDERS_FILE: /config/providers.yaml` to its environment. Keep the existing entries. Restart with `sentinelai up`.
 
 **Code.** If `sentinel.yaml` has `repository.url`, the worker keeps a read-only mirror of the repository, refreshed before each investigation. For a private https repository, set `SENTINELAI_GIT_TOKEN` to a read-only token. For SSH URLs, mount a deploy key into the worker yourself.
 
@@ -176,6 +198,6 @@ sentinelai notify-test
 | Shippers get `401` | Wrong bearer token, or the reverse proxy strips the `Authorization` header |
 | Release events get `401 stale or future timestamp` | CI clock skew above 5 minutes; sync time (NTP) |
 | `set SENTINELAI_... in .env` when starting | A required value is empty in `sentinel-deploy/.env` (`sentinelai deploy init` fills them all) |
-| `manifest unknown` / pull denied for the image | The release image is not published yet: build it once, `docker build -t ghcr.io/gowtham3172004/sentinelai:0.2.0 https://github.com/gowtham3172004/SentinelAI.git#main` |
+| `manifest unknown` / pull denied for the image | [Build the image locally](../../README.md#get-started) using the same Docker daemon as Compose. |
 | Reports say "no repository configured" | Add `repository.url` to `sentinel.yaml` |
 | Reports say "model unavailable" | Wrong key or model name: check with `sentinelai providers probe <provider> -m <model>` |

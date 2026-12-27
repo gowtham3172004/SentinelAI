@@ -1,0 +1,58 @@
+id: JS-04
+title: Latent bug - some prices arrive as strings
+language: javascript
+category: code
+truth_class: code_defect
+acceptable_classes: [code_defect]
+root_cause: formatPrice() calls toFixed() on the raw value; a partner feed sends prices as strings.
+latent: true
+locations:
+  - {path: src/format.mjs, symbol: formatPrice}
+service: catalog
+source_roots: [src/]
+files:
+  package.json: |
+    {"name": "catalog", "version": "1.0.0", "type": "module", "private": true}
+  src/format.mjs: |
+    export function formatPrice(value) {
+      return `EUR ${Number(value).toFixed(2)}`;
+    }
+  src/traffic.mjs: |
+    import { formatPrice } from "./format.mjs";
+
+    const feed = [12.5, "19.99", 7, "3.5"];
+    for (let i = 0; i < 12; i++) {
+      try {
+        formatPrice(feed[i % feed.length]);
+        console.log(`${new Date().toISOString()} INFO GET /products 200`);
+      } catch (err) {
+        console.log(`${new Date().toISOString()} ERROR GET /products 500`);
+        console.log(err.stack);
+      }
+    }
+fault:
+  - path: src/format.mjs
+    search: "return `EUR ${Number(value).toFixed(2)}`;"
+    replace: "return `EUR ${value.toFixed(2)}`;"
+reference_fix:
+  - path: src/format.mjs
+    search: "return `EUR ${value.toFixed(2)}`;"
+    replace: "return `EUR ${Number(value).toFixed(2)}`;"
+trigger: node src/traffic.mjs
+sandbox:
+  image: node:24-slim
+  setup: "true"
+  test_command: node --test {test}
+  tests_root: tests/
+hidden_test:
+  path: tests/hidden-js04.test.mjs
+  command: node --test tests/hidden-js04.test.mjs
+  code: |
+    import { test } from "node:test";
+    import assert from "node:assert/strict";
+    import { formatPrice } from "../src/format.mjs";
+
+    test("prices", () => {
+      assert.equal(formatPrice(12.5), "EUR 12.50");
+      assert.equal(formatPrice("19.99"), "EUR 19.99");
+    });

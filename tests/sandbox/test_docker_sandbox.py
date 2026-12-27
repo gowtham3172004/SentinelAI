@@ -19,6 +19,9 @@ from sentinelai.config.target import PYTHON_SETUP
 
 pytestmark = pytest.mark.sandbox
 DOCKER = os.environ.get("SENTINELAI_SANDBOX_DOCKER", "docker")
+# Optional: a separate Docker host and/or gVisor, exactly as production configures them.
+DOCKER_HOST = os.environ.get("SENTINELAI_SANDBOX_DOCKER_HOST") or None
+RUNTIME = os.environ.get("SENTINELAI_SANDBOX_RUNTIME") or None
 IMAGE = "python:3.12-slim"
 BUGGY = b"def normalize(note):\n    return note.strip()\n"
 FIXED = (
@@ -32,7 +35,10 @@ TEST = (
 def _docker_available() -> bool:
     try:
         result = subprocess.run(  # noqa: S603 - the docker command from the environment
-            [*shlex.split(DOCKER), "info"], capture_output=True, timeout=60, check=False
+            [*shlex.split(DOCKER), *(["-H", DOCKER_HOST] if DOCKER_HOST else []), "info"],
+            capture_output=True,
+            timeout=60,
+            check=False,
         )
         return result.returncode == 0
     except (OSError, subprocess.TimeoutExpired):
@@ -54,7 +60,9 @@ def _archive() -> bytes:
 def sandbox() -> tuple[DockerSandbox, str]:
     if not _docker_available():
         pytest.skip("docker is not available (set SENTINELAI_SANDBOX_DOCKER)")
-    box = DockerSandbox.from_command(IMAGE, DOCKER, memory="1g", cpus="1")
+    box = DockerSandbox.from_command(
+        IMAGE, DOCKER, memory="1g", cpus="1", docker_host=DOCKER_HOST, runtime=RUNTIME
+    )
     return box, box.prepare("f" * 40, _archive(), PYTHON_SETUP)
 
 
@@ -93,3 +101,11 @@ def test_timeout_kills_the_container(sandbox: tuple[DockerSandbox, str]) -> None
 def test_prepare_is_cached_per_revision(sandbox: tuple[DockerSandbox, str]) -> None:
     box, env = sandbox
     assert box.prepare("f" * 40, _archive(), PYTHON_SETUP) == env
+
+
+@pytest.mark.gvisor
+@pytest.mark.skipif(RUNTIME != "runsc", reason="only when the gVisor runtime is selected")
+def test_gvisor_is_the_kernel(sandbox: tuple[DockerSandbox, str]) -> None:
+    box, env = sandbox
+    result = box.run(env, {}, "dmesg 2>/dev/null | head -3; cat /proc/version", timeout_s=60)
+    assert "gVisor" in result.output, result.output

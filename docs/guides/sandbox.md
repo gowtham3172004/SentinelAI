@@ -82,6 +82,23 @@ Other guarantees:
 
 **Know the trade-off.** Giving a container access to the Docker daemon (option A) is equivalent to root on that host. Use option A on your own machine or a dedicated server, and option B where Sentinel shares a host with other systems.
 
+## What has been tested
+
+Tests in `tests/sandbox` run against a real Docker daemon. Each run starts clean, and setup is cached per revision. They check:
+
+| Check | How it is tested | Result |
+|---|---|---|
+| A failing reproduction fails, and the fixed code passes | A real `python:3.12-slim` container | pass |
+| **No network** during test runs | Opening a TCP connection to 1.1.1.1 fails | pass |
+| **No Linux capabilities** | `CapEff` in `/proc/self/status` is all zeros | pass |
+| A runaway test is **killed at the timeout** | `sleep 60` with a 5 s limit | pass |
+| **Separate Docker host** (option B) | The same suite against a different daemon over TCP; the images exist only there | pass |
+| **gVisor** (`runsc`) | The same suite with `--runtime runsc`; the kernel inside reports gVisor | **not tested yet** (no `runsc` on the test host). The test exists and is skipped unless `SENTINELAI_SANDBOX_RUNTIME=runsc` |
+
+Setup installs dependencies with network access and executes project install scripts. Only enable the sandbox for repositories you trust as much as your CI. A dedicated disposable VM limits exposure. Neither Docker nor gVisor guarantees safety for arbitrary untrusted code.
+
+Standard CI exercises Docker and excludes the gVisor kernel assertion. To validate gVisor on a configured host, run `SENTINELAI_SANDBOX_RUNTIME=runsc uv run pytest tests/sandbox -rs` and check that all five tests pass without skips.
+
 ## Troubleshooting
 
 | Report says | Meaning and fix |

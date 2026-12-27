@@ -1,0 +1,59 @@
+id: PY-08
+title: Quantity left as a string after request parsing change
+language: python
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: add_line() no longer converts request["qty"] to int, so price * "2" raises TypeError.
+locations:
+  - {path: app/lines.py, symbol: add_line}
+service: cart
+source_roots: [app/]
+files:
+  app/__init__.py: ""
+  app/lines.py: |
+    PRICES = {"mug": 12.5, "tee": 20.0}
+
+
+    def add_line(request):
+        quantity = int(request["qty"])
+        return {"sku": request["sku"], "amount": PRICES[request["sku"]] * quantity}
+  app/traffic.py: |
+    import logging
+    import sys
+
+    from app.lines import add_line
+
+    logging.basicConfig(stream=sys.stdout, level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    log = logging.getLogger("cart")
+    for request in [{"sku": "mug", "qty": "2"}, {"sku": "tee", "qty": "1"}] * 6:
+        try:
+            add_line(request)
+            log.info("POST /cart/lines 201")
+        except Exception:
+            log.exception("POST /cart/lines 500")
+fault:
+  - path: app/lines.py
+    search: 'quantity = int(request["qty"])'
+    replace: 'quantity = request["qty"]'
+reference_fix:
+  - path: app/lines.py
+    search: 'quantity = request["qty"]'
+    replace: 'quantity = int(request["qty"])'
+trigger: python -m app.traffic
+sandbox:
+  image: python:3.12-slim
+  setup: pip install -q --no-cache-dir pytest
+  test_command: python -m pytest -x -q -p no:cacheprovider {test}
+  tests_root: tests/
+hidden_test:
+  path: tests/test_hidden_py08.py
+  command: python -m pytest -q -p no:cacheprovider tests/test_hidden_py08.py
+  code: |
+    from app.lines import add_line
+
+
+    def test_add_line():
+        assert add_line({"sku": "mug", "qty": "2"})["amount"] == 25.0
+        assert add_line({"sku": "tee", "qty": 3})["amount"] == 60.0

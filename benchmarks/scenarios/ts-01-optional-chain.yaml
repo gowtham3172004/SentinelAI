@@ -1,0 +1,67 @@
+id: TS-01
+title: Guest checkouts have no account; optional chaining removed
+language: typescript
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: receiptEmail() reads order.account.email without handling guest orders (account undefined).
+locations:
+  - {path: src/receipts.ts, symbol: receiptEmail}
+service: receipts
+source_roots: [src/]
+files:
+  package.json: |
+    {"name": "receipts", "version": "1.0.0", "type": "module", "private": true}
+  src/receipts.ts: |
+    export interface Order {
+      id: number;
+      guestEmail?: string;
+      account?: { email: string };
+    }
+
+    export function receiptEmail(order: Order): string | undefined {
+      return order.account?.email ?? order.guestEmail;
+    }
+  src/traffic.ts: |
+    import { receiptEmail, type Order } from "./receipts.ts";
+
+    const orders: Order[] = [
+      { id: 1, account: { email: "ana@example.com" } },
+      { id: 2, guestEmail: "guest@example.com" },
+      { id: 3, account: { email: "ben@example.com" } },
+    ];
+    for (let i = 0; i < 12; i++) {
+      try {
+        receiptEmail(orders[i % orders.length]);
+        console.log(`${new Date().toISOString()} INFO POST /receipts 202`);
+      } catch (err) {
+        console.log(`${new Date().toISOString()} ERROR POST /receipts 500`);
+        console.log((err as Error).stack);
+      }
+    }
+fault:
+  - path: src/receipts.ts
+    search: "return order.account?.email ?? order.guestEmail;"
+    replace: "return order.account!.email;"
+reference_fix:
+  - path: src/receipts.ts
+    search: "return order.account!.email;"
+    replace: "return order.account?.email ?? order.guestEmail;"
+trigger: node src/traffic.ts
+sandbox:
+  image: node:24-slim
+  setup: "true"
+  test_command: node --test {test}
+  tests_root: tests/
+hidden_test:
+  path: tests/hidden-ts01.test.ts
+  command: node --test tests/hidden-ts01.test.ts
+  code: |
+    import { test } from "node:test";
+    import assert from "node:assert/strict";
+    import { receiptEmail } from "../src/receipts.ts";
+
+    test("receipt email", () => {
+      assert.equal(receiptEmail({ id: 1, account: { email: "a@x.org" } }), "a@x.org");
+      assert.equal(receiptEmail({ id: 2, guestEmail: "g@x.org" }), "g@x.org");
+    });

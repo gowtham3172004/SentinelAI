@@ -1,0 +1,63 @@
+id: JS-03
+title: Order lines renamed to items, invoice still maps lines
+language: javascript
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: invoiceRows() maps order.lines, which is now undefined because orders carry order.items.
+locations:
+  - {path: src/invoice.mjs, symbol: invoiceRows}
+  - {path: src/orders.mjs, symbol: getOrder}
+service: billing
+source_roots: [src/]
+files:
+  package.json: |
+    {"name": "billing", "version": "1.0.0", "type": "module", "private": true}
+  src/orders.mjs: |
+    export function getOrder(id) {
+      return { id, lines: [{ sku: "mug", qty: 2, price: 12.5 }, { sku: "tee", qty: 1, price: 20 }] };
+    }
+  src/invoice.mjs: |
+    import { getOrder } from "./orders.mjs";
+
+    export function invoiceRows(id) {
+      const order = getOrder(id);
+      return order.lines.map((l) => `${l.sku} x${l.qty} = ${(l.qty * l.price).toFixed(2)}`);
+    }
+  src/traffic.mjs: |
+    import { invoiceRows } from "./invoice.mjs";
+
+    for (let i = 1; i <= 10; i++) {
+      try {
+        invoiceRows(i);
+        console.log(`${new Date().toISOString()} INFO GET /invoices/${i} 200`);
+      } catch (err) {
+        console.log(`${new Date().toISOString()} ERROR GET /invoices/:id 500`);
+        console.log(err.stack);
+      }
+    }
+fault:
+  - path: src/orders.mjs
+    search: "return { id, lines: ["
+    replace: "return { id, items: ["
+reference_fix:
+  - path: src/invoice.mjs
+    search: "return order.lines.map("
+    replace: "return order.items.map("
+trigger: node src/traffic.mjs
+sandbox:
+  image: node:24-slim
+  setup: "true"
+  test_command: node --test {test}
+  tests_root: tests/
+hidden_test:
+  path: tests/hidden-js03.test.mjs
+  command: node --test tests/hidden-js03.test.mjs
+  code: |
+    import { test } from "node:test";
+    import assert from "node:assert/strict";
+    import { invoiceRows } from "../src/invoice.mjs";
+
+    test("invoice rows", () => {
+      assert.deepEqual(invoiceRows(1), ["mug x2 = 25.00", "tee x1 = 20.00"]);
+    });

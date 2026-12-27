@@ -1,0 +1,69 @@
+id: TS-04
+title: Method passed as a callback loses `this`
+language: typescript
+category: code
+truth_class: regression_from_release
+acceptable_classes: [regression_from_release, code_defect]
+root_cause: totals() passes this.lineTotal to map() unbound, so inside lineTotal `this` is undefined.
+locations:
+  - {path: src/basket.ts, symbol: Basket.totals}
+service: basket
+source_roots: [src/]
+files:
+  package.json: |
+    {"name": "basket", "version": "1.0.0", "type": "module", "private": true}
+  src/basket.ts: |
+    export class Basket {
+      taxRate = 0.2;
+      items: { price: number; qty: number }[] = [];
+
+      add(price: number, qty: number): this {
+        this.items.push({ price, qty });
+        return this;
+      }
+
+      lineTotal(item: { price: number; qty: number }): number {
+        return Math.round(item.price * item.qty * (1 + this.taxRate) * 100) / 100;
+      }
+
+      totals(): number[] {
+        return this.items.map((item) => this.lineTotal(item));
+      }
+    }
+  src/traffic.ts: |
+    import { Basket } from "./basket.ts";
+
+    for (let i = 0; i < 10; i++) {
+      try {
+        new Basket().add(10, 1 + (i % 3)).add(2.5, 2).totals();
+        console.log(`${new Date().toISOString()} INFO GET /basket 200`);
+      } catch (err) {
+        console.log(`${new Date().toISOString()} ERROR GET /basket 500`);
+        console.log((err as Error).stack);
+      }
+    }
+fault:
+  - path: src/basket.ts
+    search: "return this.items.map((item) => this.lineTotal(item));"
+    replace: "return this.items.map(this.lineTotal);"
+reference_fix:
+  - path: src/basket.ts
+    search: "return this.items.map(this.lineTotal);"
+    replace: "return this.items.map((item) => this.lineTotal(item));"
+trigger: node src/traffic.ts
+sandbox:
+  image: node:24-slim
+  setup: "true"
+  test_command: node --test {test}
+  tests_root: tests/
+hidden_test:
+  path: tests/hidden-ts04.test.ts
+  command: node --test tests/hidden-ts04.test.ts
+  code: |
+    import { test } from "node:test";
+    import assert from "node:assert/strict";
+    import { Basket } from "../src/basket.ts";
+
+    test("totals", () => {
+      assert.deepEqual(new Basket().add(10, 1).add(2.5, 2).totals(), [12, 6]);
+    });

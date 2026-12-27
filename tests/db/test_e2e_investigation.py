@@ -12,6 +12,7 @@ import json
 import secrets
 import threading
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, ClassVar
@@ -22,11 +23,17 @@ from pydantic import SecretStr
 from typer.testing import CliRunner
 
 import democtl
+from sentinelai.adapters.db import investigations as investigation_store
+from sentinelai.adapters.db.session import tenant_transaction
 from sentinelai.adapters.db.telemetry_store import PgTelemetryStore
 from sentinelai.apps.worker import run_worker
 from sentinelai.cli.main import app
 from sentinelai.config.settings import Settings
 from sentinelai.config.target import RepositoryConfig, load_target_config
+from sentinelai.domain.enums import IncidentClass
+from sentinelai.domain.predictions import assess, evaluate
+from sentinelai.services.investigation import battery_input, facts_from_json, facts_to_json
+from tests.db.conftest import scoped, seed_tenant
 from tests.db.test_e2e_demo_detection import (
     SCENARIO_TRAFFIC,
     event,
@@ -92,6 +99,68 @@ def sentinel_settings(db_url: str, slug: str, tmp_path: Path, hook: str | None,
     )
 
 
+@pytest.mark.parametrize(
+    ("age_hours", "kind", "lead_minutes", "expected"),
+    [
+        (0, "deploy", 5, "true"),
+        (24, "deploy", 5, "true"),
+        (24, "rollback", 30, "true"),
+        (24, "deploy", 31, "false"),
+        (24, "deploy", -1, "false"),
+        (24, "config_change", 5, "insufficient_data"),
+    ],
+)
+def test_deploy_correlation_uses_fingerprint_time(
+    admin: psycopg.Connection, age_hours: int, kind: str, lead_minutes: int, expected: str
+) -> None:
+    tenant = seed_tenant(admin)
+    # The seeded deploy at now() is after detection and must not count as history.
+    onset = datetime.now(UTC) - timedelta(days=2)
+    first = onset - timedelta(hours=age_hours)
+    admin.execute(
+        "UPDATE incidents SET first_seen = %s, detected_at = %s, "
+        "class_prior = 'regression_from_release' WHERE id = %s",
+        (onset, onset + timedelta(minutes=1), tenant.incident),
+    )
+    admin.execute(
+        "UPDATE fingerprints SET first_seen = %s WHERE service_id = %s",
+        (first, tenant.service),
+    )
+    admin.execute(
+        "INSERT INTO release_events (tenant_id, service_id, kind, version, idempotency_key, "
+        "occurred_at) VALUES (%s, %s, %s, 'v0', 'historical', %s)",
+        (tenant.id, tenant.service, kind, first - timedelta(minutes=lead_minutes)),
+    )
+    with scoped(admin, "r_orch", tenant.id):
+        facts = investigation_store.load_facts(admin, tenant.incident)
+    assert facts is not None
+    assert facts.fingerprints[0].first_seen == first
+    assert len(facts.releases) == (0 if age_hours else 1)
+    results = evaluate(battery_input(facts, None), facts.battery_version)
+    assert results[0].query == "release_correlated(primary_fp)"
+    assert results[0].result == expected
+    # External dependency makes the opposite release prediction.
+    verdict = assess(facts.class_prior, [IncidentClass.EXTERNAL_DEPENDENCY], results, 2)
+    if expected == "true":
+        assert verdict.level == "supported"
+        assert any("release_correlated" in c for c in verdict.confirmations)
+    elif expected == "false":
+        assert verdict.level == "refuted"
+        assert any("release_correlated" in r for r in verdict.refutations)
+    else:
+        assert verdict.level == "hypothesis"
+        assert any("release_correlated" in u for u in verdict.untested)
+
+    data = facts_to_json(facts)
+    restored = facts_from_json(data)
+    assert evaluate(battery_input(restored, None), restored.battery_version) == results
+    if age_hours and expected == "true":
+        # A pre-fix v2 transcript has only the original timeline and history flags.
+        del data["primary_deploy_at"]
+        legacy = facts_from_json(data)
+        assert evaluate(battery_input(legacy, None), legacy.battery_version)[0].result == "false"
+
+
 @pytest.mark.at("AT-NOT-01")
 def test_s01_worker_investigates_reports_and_notifies(
     tenant: tuple[str, Any, PgTelemetryStore], tmp_path: Path, payment_url: str, db_url: str,
@@ -141,6 +210,27 @@ def test_s01_worker_investigates_reports_and_notifies(
     assert report["code_patch_appropriate"] is True
     assert report["bundle_sha256"] == bundle_sha
     assert "Roll back v1.1.0" in report["recommended_action"]
+    # Battery v2 (ADR-0026): the release regression is not refuted, and the report says which
+    # battery tested it.
+    assert report["battery_version"] == 2
+    assert report["evidence_level"] != "refuted"
+    battery = {r["query"]: r["result"] for r in report["battery"]}
+    assert battery["release_correlated(primary_fp)"] == "true"
+
+    # History comes from existence checks over all release events, not the release window:
+    # with a 1-minute window neither deploy is loaded, yet deploy history still exists.
+    monkeypatch.setattr(investigation_store, "RELEASE_WINDOW", "1 minute")
+    with psycopg.connect(db_url) as conn, tenant_transaction(conn, tenant_id, role="r_orch"):
+        found = investigation_store.find_incident(conn, incident["id"])
+        assert found is not None
+        facts = investigation_store.load_facts(conn, found[0])
+    assert facts is not None
+    assert facts.history is not None
+    assert not [r for r in facts.releases if r.kind == "deploy"]
+    assert facts.history.deploys_recorded is True
+    assert facts.history.config_changes_recorded is False
+    assert facts.history.latency_baseline_samples > 0  # demo requests carry durations
+    assert facts.history.latency_incident_samples > 0
 
     # The evidence bundle is frozen: the orchestrator role cannot change it.
     with psycopg.connect(db_url) as conn:
@@ -219,6 +309,10 @@ def test_s33_outage_report_recommends_no_code_change(
 
     again = runner.invoke(app, ["investigate", incident["id"]])  # re-run: a new report
     assert again.exit_code == 0, again.output
+    replayed = runner.invoke(app, ["replay", incident["id"]])  # AT-WF-06, from the transcript
+    assert replayed.exit_code == 0, replayed.output
+    assert "identical" in replayed.output
+    assert "prediction battery v2 (as recorded)" in replayed.output
     idle = runner.invoke(app, ["worker", "--once"])
     assert idle.exit_code == 0, idle.output
     assert "worker stopped" in idle.output

@@ -4,6 +4,7 @@ import json
 import threading
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import httpx
 import pytest
@@ -125,3 +126,20 @@ def test_ship_command_needs_a_token(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     result = CliRunner().invoke(app, ["ship", str(log), "--dir", str(tmp_path / "none")])
     assert result.exit_code == 2
     assert "SENTINELAI_INGEST_TOKEN" in result.output
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [([], "http://127.0.0.1:9123"), (["--url", "http://custom"], "http://custom")],
+)
+def test_ship_deployment_port(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str], expected: str
+) -> None:
+    monkeypatch.delenv("SENTINELAI_URL", raising=False)
+    monkeypatch.delenv("SENTINELAI_INGEST_PORT", raising=False)
+    (tmp_path / ".env").write_text("SENTINELAI_INGEST_PORT=9123\nSENTINELAI_INGEST_TOKEN=test\n")
+    with patch("sentinelai.cli.setup.Shipper") as shipper:
+        shipper.return_value.ship.return_value = 1
+        result = CliRunner().invoke(app, ["ship", "app.log", "--dir", str(tmp_path), *args])
+        assert result.exit_code == 0, result.exception
+        assert shipper.call_args.args[0] == expected

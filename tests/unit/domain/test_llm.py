@@ -166,3 +166,9 @@ def test_anthropic_rate_limit_headers_prefer_combined_tokens_and_tolerate_garbag
     assert parse_anthropic_rate_limit_headers({}, NOW) == parse_anthropic_rate_limit_headers(
         {"unrelated": "1"}, NOW
     )
+
+
+def test_fence_marker_inside_a_json_string_does_not_cut_the_object() -> None:
+    """Regression (found by Hypothesis): a key containing a code fence."""
+    text = 'Answer:\n```json\n{"": {}, "```": null}'
+    assert json.loads(extract_json_object(text) or "null") == {"": {}, "```": None}

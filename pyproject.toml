@@ -1,7 +1,7 @@
 [project]
 name = "sentinelai"
 version = "0.2.0"
-description = "Evidence-driven production reliability engineer: detects, investigates, reproduces and prepares human-approved fixes."
+description = "Self-hosted log monitoring, incident investigation and evidence-backed reports with optional sandbox verification."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
@@ -30,6 +30,11 @@ dependencies = [
     "typer>=0.12",
     "uvicorn>=0.30",
 ]
+
+[project.urls]
+Repository = "https://github.com/gowtham3172004/SentinelAI"
+Documentation = "https://github.com/gowtham3172004/SentinelAI/tree/main/docs"
+Changelog = "https://github.com/gowtham3172004/SentinelAI/blob/main/CHANGELOG.md"
 
 [project.scripts]
 sentinelai = "sentinelai.cli.main:run"
@@ -91,6 +96,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = ["-ra", "--strict-markers", "-m", "not live"]
 markers = [
+    "gvisor: requires a Docker host configured with runsc",
     "at(id): links a test to an acceptance-test ID from docs/design/11-definition-of-done.md",
     "db: needs PostgreSQL (SENTINELAI_TEST_ADMIN_URL or the compose dev stack); skipped otherwise",
     "live: calls real model providers with real keys; opt-in (SENTINELAI_LIVE_TESTS=1, -m live)",
