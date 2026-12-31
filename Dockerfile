@@ -1,6 +1,6 @@
 # Sentinel AI service image: ingest API, detection, the worker (investigations, notifications)
 # and the operator CLI. Runtime dependencies are installed from the lockfile with hash checking.
-FROM python:3.12-slim AS build
+FROM python:3.15-slim AS build
 RUN pip install --no-cache-dir uv==0.13.6
 WORKDIR /src
 COPY pyproject.toml uv.lock README.md LICENSE NOTICE ./
@@ -8,7 +8,7 @@ COPY src ./src
 RUN uv export --frozen --no-dev --no-emit-project --format requirements-txt -o /requirements.txt \
  && uv build --wheel --out-dir /dist
 
-FROM python:3.12-slim
+FROM python:3.15-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 SENTINELAI_DATA_DIR=/data
 # git: code intelligence reads repository mirrors through git objects (never a working tree).
 # docker-cli (client only, no daemon): drives the opt-in sandbox on a host or remote daemon.
